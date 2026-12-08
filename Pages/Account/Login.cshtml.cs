@@ -43,7 +43,7 @@ public class LoginModel : PageModel
     public IActionResult OnGet()
     {
         if (User.Identity?.IsAuthenticated == true && User.HasClaim(AppClaims.Amr, AppClaims.Mfa))
-            return RedirectToPage("/Dashboard/Index");
+            return RedirectToPage(SignInCompletionService.LandingPage(User));
         return Page();
     }
 

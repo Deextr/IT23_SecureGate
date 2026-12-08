@@ -1,0 +1,108 @@
+@page
+@using SecureGate1.Models
+@model SecureGate1.Pages.Employee.AccountAssistanceModel
+@{
+    ViewData["Title"] = "Request Account Assistance";
+    string StatusBadge(string status) => status switch
+    {
+        ResetRequestStatuses.Pending => "sg-badge-warn",
+        ResetRequestStatuses.Approved => "sg-badge-good",
+        ResetRequestStatuses.Rejected => "sg-badge-bad",
+        _ => "sg-badge-neutral"
+    };
+}
+<p class="sg-lede">Request administrator assistance for MFA issues, lost authenticators, account recovery, or password resets. All requests require Administrator review.</p>
+
+<div class="sg-accounts">
+<div class="sg-grid sg-grid-2">
+    <section class="sg-card">
+        <h2>New Assistance Request</h2>
+        @if (Model.HasPendingRequest)
+        {
+            <div class="sg-banner sg-banner-warning" role="status">
+                You already have a pending request under administrator review. Wait for a decision before submitting another request.
+            </div>
+        }
+        else
+        {
+            <form method="post">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="ModelOnly" class="validation-summary-errors" role="alert"></div>
+
+                <div class="sg-field">
+                    <label class="sg-label" asp-for="RequestType">Assistance type</label>
+                    <select class="sg-select" asp-for="RequestType" required>
+                        @foreach (var option in AssistanceRequestTypes.EmployeeOptions)
+                        {
+                            <option value="@option">@AssistanceRequestTypes.Label(option)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" asp-for="Details">Details</label>
+                    <textarea class="sg-textarea" asp-for="Details" rows="5" maxlength="2000" required placeholder="Describe the issue (e.g. replaced phone, authenticator out of sync, unable to use recovery codes)."></textarea>
+                    <p class="sg-help">Minimum 10 characters. Do not enter passwords or recovery codes.</p>
+                </div>
+
+                <button class="sg-btn" type="submit" data-submit>Submit assistance request</button>
+            </form>
+        }
+    </section>
+
+    <section class="sg-card">
+        <h2>Approval &amp; Security Policy</h2>
+        <ul class="sg-help-list">
+            <li>Employees cannot approve their own recovery or reset requests.</li>
+            <li>An authorized <strong>Administrator</strong> reviews your request and verifies your identity according to organization policy before resetting an authenticator or issuing temporary credentials.</li>
+            <li>If you suspect unauthorized account activity, submit a <a asp-page="/Employee/Incidents/Index" asp-route-report="open">Suspicious Activity Report</a> instead.</li>
+        </ul>
+    </section>
+</div>
+
+<section class="sg-accounts-card">
+    <header class="sg-audit-filter-card-header">
+        <div>
+            <h2 class="sg-audit-filter-card-title">My Assistance &amp; Recovery Requests</h2>
+            <p class="sg-audit-filter-card-hint">Track submitted requests and administrator responses.</p>
+        </div>
+    </header>
+    <div class="sg-table-wrap">
+        <table class="sg-table sg-accounts-table">
+            <thead>
+                <tr>
+                    <th scope="col">Submitted</th>
+                    <th scope="col">Request Type</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Administrator Response</th>
+                    <th scope="col">Reviewed</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Requests.Count == 0)
+            {
+                <tr>
+                    <td colspan="6" class="sg-empty">You have not submitted any account assistance requests.</td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var req in Model.Requests)
+                {
+                    <tr>
+                        <td class="sg-accounts-date">@DisplayTime.Local(req.CreatedAtUtc)</td>
+                        <td>@AssistanceRequestTypes.Label(req.RequestType)</td>
+                        <td><span class="sg-badge @StatusBadge(req.Status)">@req.Status</span></td>
+                        <td>@req.Notes</td>
+                        <td>@(string.IsNullOrWhiteSpace(req.DecisionNotes) ? "Pending administrator review." : req.DecisionNotes)</td>
+                        <td class="sg-accounts-date">@DisplayTime.Local(req.ReviewedAtUtc)</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+</div>
+

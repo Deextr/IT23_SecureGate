@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -11,18 +11,56 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="sg-nav-scrim" data-nav-scrim hidden></div>
     <aside class="sg-sidebar" id="sg-sidebar" data-sidebar>
-        <a class="sg-brand-lockup" asp-page="/Dashboard/Index">
+        @{
+            var isPureEmployee = User.IsInRole(Roles.Employee)
+                && !User.IsInRole(Roles.Superadmin)
+                && !User.IsInRole(Roles.Administrator)
+                && !User.IsInRole(Roles.SecurityOfficer);
+        }
+        <a class="sg-brand-lockup" asp-page="@(isPureEmployee ? "/Employee/Inventory/Index" : "/Dashboard/Index")">
             <span class="sg-brand-mark">
                 <img src="~/brand/logo1_securegate.png" width="44" height="44" alt="" />
             </span>
             <span class="sg-brand-name">SecureGate</span>
         </a>
         <nav class="sg-nav" aria-label="Modules">
-            <p class="sg-nav-label">Workspace</p>
-            <a class="sg-nav-link" asp-page="/Dashboard/Index">
-                <vc:sg-icon name="dashboard" />
-                <span>Dashboard</span>
-            </a>
+            @if (!isPureEmployee)
+            {
+                <p class="sg-nav-label">Workspace</p>
+                <a class="sg-nav-link" asp-page="/Dashboard/Index">
+                    <vc:sg-icon name="dashboard" />
+                    <span>Dashboard</span>
+                </a>
+            }
+            @if (User.IsInRole(Roles.Employee))
+            {
+                <p class="sg-nav-label">Inventory</p>
+                <a class="sg-nav-link" asp-page="/Employee/Inventory/Index">
+                    <vc:sg-icon name="dashboard" />
+                    <span>Dashboard</span>
+                </a>
+                <a class="sg-nav-link" asp-page="/Employee/Inventory/Products/Index">
+                    <vc:sg-icon name="box" />
+                    <span>Products</span>
+                </a>
+                <a class="sg-nav-link" asp-page="/Employee/Inventory/Transactions">
+                    <vc:sg-icon name="history" />
+                    <span>Transaction History</span>
+                </a>
+                <p class="sg-nav-label">Account Security</p>
+                <a class="sg-nav-link" asp-page="/Employee/LoginActivity">
+                    <vc:sg-icon name="audit" />
+                    <span>My Login Activity</span>
+                </a>
+                <a class="sg-nav-link" asp-page="/Employee/Incidents/Index">
+                    <vc:sg-icon name="investigate" />
+                    <span>My Incident Reports</span>
+                </a>
+                <a class="sg-nav-link" asp-page="/Employee/AccountAssistance">
+                    <vc:sg-icon name="reset" />
+                    <span>Account Assistance</span>
+                </a>
+            }
             @if (User.IsInRole(Roles.Superadmin) || User.IsInRole(Roles.Administrator))
             {
                 <p class="sg-nav-label">Administration</p>
@@ -57,6 +95,10 @@
                     <vc:sg-icon name="security" />
                     <span>Security Operations</span>
                 </a>
+                <a class="sg-nav-link" asp-page="/Monitoring/Incidents/Index">
+                    <vc:sg-icon name="investigate" />
+                    <span>Security Incidents</span>
+                </a>
             }
         </nav>
     </aside>
@@ -72,6 +114,7 @@
             <div class="sg-topbar-actions">
                 <partial name="_ThemeToggle" />
                 @await Component.InvokeAsync("AdminProfileMenu")
+                @await Component.InvokeAsync("NotificationMenu")
             </div>
         </header>
         <div class="sg-shell">

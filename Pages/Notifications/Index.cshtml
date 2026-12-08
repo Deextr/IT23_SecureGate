@@ -1,0 +1,143 @@
+@page
+@using SecureGate1.Models
+@model SecureGate1.Pages.Notifications.IndexModel
+@{
+    ViewData["Title"] = "Security Notifications";
+    string SeverityBadge(string severity) => severity switch
+    {
+        Severities.Critical or Severities.High => "sg-badge-bad",
+        Severities.Medium => "sg-badge-warn",
+        _ => "sg-badge-neutral"
+    };
+}
+<p class="sg-lede">Review account security alerts, new device sign-ins, MFA updates, and incident investigation notifications.</p>
+
+<div class="sg-accounts">
+    <div class="sg-accounts-toolbar">
+        <form method="get" class="sg-accounts-filters">
+            <select class="sg-select" name="unreadOnly" aria-label="Filter notifications" onchange="this.form.submit()">
+                <option value="false" selected="@(!Model.UnreadOnly)">All notifications</option>
+                <option value="true" selected="@(Model.UnreadOnly)">Unread only (@Model.Results.UnreadCount)</option>
+            </select>
+            @if (Model.UnreadOnly || !string.IsNullOrEmpty(Model.Category))
+            {
+                <a class="sg-btn-ghost sg-btn--compact" asp-page="Index">Clear</a>
+            }
+        </form>
+        @if (Model.Results.UnreadCount > 0)
+        {
+            <form method="post" asp-page-handler="MarkAllRead">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
+                <input type="hidden" name="category" value="@Model.Category" />
+                <button class="sg-btn-secondary sg-btn--compact" type="submit" data-submit>Mark all as read</button>
+            </form>
+        }
+    </div>
+
+    <div class="sg-accounts-card">
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Received</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Severity</th>
+                        <th scope="col">Notification</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (Model.Results.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="sg-empty">@(Model.UnreadOnly ? "You have no unread security notifications." : "No security notifications yet.")</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        <tr>
+                            <td class="sg-accounts-date">@DisplayTime.Local(item.CreatedAtUtc)</td>
+                            <td>@NotificationCategories.Label(item.Category)</td>
+                            <td><span class="sg-badge @SeverityBadge(item.Severity)">@item.Severity</span></td>
+                            <td>
+                                <span class="sg-accounts-name">@item.Title</span>
+                                <span class="sg-accounts-email">@item.Message</span>
+                            </td>
+                            <td>
+                                @if (item.IsRead)
+                                {
+                                    <span class="sg-badge sg-badge-neutral">Read</span>
+                                }
+                                else
+                                {
+                                    <span class="sg-badge sg-badge-warn">Unread</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="sg-actions">
+                                    @if (!string.IsNullOrWhiteSpace(item.LinkUrl))
+                                    {
+                                        <form method="post" asp-page-handler="Open">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.NotificationId" />
+                                            <input type="hidden" name="linkUrl" value="@item.LinkUrl" />
+                                            <button class="sg-btn-secondary sg-btn--compact" type="submit">Open</button>
+                                        </form>
+                                    }
+                                    @if (!item.IsRead)
+                                    {
+                                        <form method="post" asp-page-handler="MarkRead">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.NotificationId" />
+                                            <input type="hidden" name="unreadOnly" value="@Model.UnreadOnly" />
+                                            <input type="hidden" name="category" value="@Model.Category" />
+                                            <input type="hidden" name="pageNumber" value="@Model.PageNumber" />
+                                            <button class="sg-btn-ghost sg-btn--compact" type="submit">Mark read</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Results.Total > 0)
+        {
+            <footer class="sg-accounts-footer">
+                <p class="sg-accounts-range">Showing @Model.RangeStart–@Model.RangeEnd of @Model.Results.Total results</p>
+                @if (Model.Results.TotalPages > 1)
+                {
+                    <div class="sg-accounts-pager">
+                        <nav class="sg-accounts-pages" aria-label="Pagination">
+                            @if (Model.PageNumber > 1)
+                            {
+                                <a class="sg-accounts-page-btn" asp-page="Index" asp-route-unreadOnly="@Model.UnreadOnly" asp-route-category="@Model.Category" asp-route-pageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">‹</span>
+                            }
+                            <span class="sg-accounts-page-btn is-current" aria-current="page">@Model.PageNumber</span>
+                            @if (Model.PageNumber < Model.Results.TotalPages)
+                            {
+                                <a class="sg-accounts-page-btn" asp-page="Index" asp-route-unreadOnly="@Model.UnreadOnly" asp-route-category="@Model.Category" asp-route-pageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">›</span>
+                            }
+                        </nav>
+                    </div>
+                }
+            </footer>
+        }
+    </div>
+</div>
+

@@ -78,6 +78,31 @@ public sealed class OfficerDashboardDto
     public IReadOnlyList<DashboardEventItem> RecentSecurityActivity { get; init; } = [];
 }
 
+public sealed class EmployeeDashboardIncidentItem
+{
+    public long IncidentId { get; init; }
+    public string IncidentCode { get; init; } = "";
+    public string CategoryLabel { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string StatusLabel { get; init; } = "";
+    public string StatusBadgeClass { get; init; } = "";
+    public string ResponsibleRole { get; init; } = "";
+    public string? LatestUpdate { get; init; }
+    public string When { get; init; } = "";
+}
+
+public sealed class EmployeeDashboardNotificationItem
+{
+    public long NotificationId { get; init; }
+    public string Title { get; init; } = "";
+    public string Message { get; init; } = "";
+    public string CategoryLabel { get; init; } = "";
+    public string Severity { get; init; } = "";
+    public bool IsRead { get; init; }
+    public string When { get; init; } = "";
+    public string? LinkUrl { get; init; }
+}
+
 public sealed class EmployeeDashboardDto
 {
     public string DisplayName { get; init; } = "";
@@ -89,10 +114,18 @@ public sealed class EmployeeDashboardDto
     public int PersonalEventsInRange { get; init; }
     public int OpenPersonalAlerts { get; init; }
     public int PendingRequests { get; init; }
+    public int ActiveSessionsCount { get; init; }
+    public int UnreadNotificationsCount { get; init; }
+    public int OpenIncidentsCount { get; init; }
+    public int RecentLoginAttemptsCount { get; init; }
+    public int UnusedRecoveryCodesCount { get; init; }
     public DashboardChartSeries PersonalActivityTrend { get; init; } = new();
     public IReadOnlyList<DashboardEventItem> RecentActivity { get; init; } = [];
     public IReadOnlyList<DashboardAlertItem> PersonalNotifications { get; init; } = [];
     public IReadOnlyList<DashboardRequestItem> Requests { get; init; } = [];
+    public IReadOnlyList<LoginActivityItem> RecentLoginActivity { get; init; } = [];
+    public IReadOnlyList<EmployeeDashboardIncidentItem> RecentIncidents { get; init; } = [];
+    public IReadOnlyList<EmployeeDashboardNotificationItem> SecurityNotifications { get; init; } = [];
 }
 
 public sealed record DashboardPayload

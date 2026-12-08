@@ -57,6 +57,7 @@ public static class AppClaims
     public const string AuthTime = "auth_time";
     public const string MfaTime = "mfa_time";
     public const string PreAuthStage = "preauth_stage";
+    public const string SessionId = "sid";
 }
 
 public static class PreAuthStages
@@ -71,6 +72,7 @@ public static class Policies
 {
     public const string AdministratorOnly = "AdministratorOnly";
     public const string MonitoringAccess = "MonitoringAccess";
+    public const string EmployeeOnly = "EmployeeOnly";
 }
 
 public static class PreAuthItems
@@ -83,6 +85,7 @@ public static class VerificationMethods
     public const string InPerson = "InPerson";
     public const string OrganizationRecord = "OrganizationRecord";
     public const string ManagerConfirmation = "ManagerConfirmation";
+    public const string SelfServiceRequest = "SelfServiceRequest";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -96,6 +99,7 @@ public static class VerificationMethods
         InPerson => "In person",
         OrganizationRecord => "Organization record",
         ManagerConfirmation => "Manager confirmation",
+        SelfServiceRequest => "Employee self-service",
         _ => method
     };
 }

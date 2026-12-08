@@ -42,10 +42,6 @@
     {
         <partial name="_OfficerDashboard" model="payload.Officer" />
     }
-    else if (payload.Employee is not null)
-    {
-        <partial name="_EmployeeDashboard" model="payload.Employee" />
-    }
 </div>
 
 <script type="application/json" id="sg-dashboard-data">@Html.Raw(Model.PayloadJson)</script>

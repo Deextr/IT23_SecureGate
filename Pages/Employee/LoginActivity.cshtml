@@ -1,0 +1,147 @@
+@page
+@model SecureGate1.Pages.Employee.LoginActivityModel
+@{
+    ViewData["Title"] = "My Login Activity";
+}
+<p class="sg-lede">Review your account sign-in attempts, devices, IP addresses, and authentication outcomes. Report any unfamiliar sign-in immediately.</p>
+
+<div class="sg-accounts sg-audit-logs">
+    <section class="sg-accounts-card sg-audit-filter-card" aria-labelledby="sg-login-activity-filters">
+        <header class="sg-audit-filter-card-header">
+            <div>
+                <h2 class="sg-audit-filter-card-title" id="sg-login-activity-filters">Filter Login History</h2>
+                <p class="sg-audit-filter-card-hint">Showing only authentication records belonging to your account.</p>
+            </div>
+            <div class="sg-audit-filter-card-actions">
+                @if (Model.HasActiveFilters)
+                {
+                    <a class="sg-btn-ghost sg-audit-clear-filters" asp-page="LoginActivity">Clear all</a>
+                }
+                <a class="sg-btn sg-btn--compact" asp-page="/Employee/Incidents/Index" asp-route-report="open">Report Suspicious Activity</a>
+            </div>
+        </header>
+
+        <form method="get" class="sg-audit-filter-form">
+            <input type="hidden" name="pageNumber" value="1" />
+            <div class="sg-audit-filter-row sg-audit-filter-row--grid">
+                <div class="sg-field">
+                    <label class="sg-label" for="from">From date</label>
+                    <input class="sg-input" type="date" id="from" name="from" value="@Model.From" />
+                </div>
+                <div class="sg-field">
+                    <label class="sg-label" for="to">To date</label>
+                    <input class="sg-input" type="date" id="to" name="to" value="@Model.To" />
+                </div>
+                <div class="sg-field">
+                    <label class="sg-label" for="status">Login status</label>
+                    <select class="sg-select" id="status" name="status">
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.Status))">All statuses</option>
+                        <option value="Successful" selected="@(Model.Status == "Successful")">Successful</option>
+                        <option value="Failed" selected="@(Model.Status == "Failed")">Failed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="sg-actions">
+                <button class="sg-btn sg-btn--compact" type="submit">Apply filters</button>
+            </div>
+        </form>
+    </section>
+
+    @if (!string.IsNullOrEmpty(Model.DateError))
+    {
+        <div class="sg-banner sg-banner-error" role="alert">@Model.DateError</div>
+    }
+
+    <div class="sg-accounts-card">
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Date &amp; Time</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">IP Address</th>
+                        <th scope="col">Device</th>
+                        <th scope="col">Browser</th>
+                        <th scope="col">Event Details</th>
+                        <th scope="col">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (Model.DateError is not null || Model.Results.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="sg-empty">
+                            @(Model.DateError is not null
+                                ? "Fix the date range to view your login history."
+                                : (Model.HasActiveFilters ? "No login records match the selected filters." : "No login activity has been recorded for your account yet."))
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        var isSuccess = item.Status == "Successful";
+                        <tr>
+                            <td class="sg-accounts-date">@DisplayTime.Local(item.OccurredAtUtc)</td>
+                            <td>
+                                <span class="sg-badge @(isSuccess ? "sg-badge-good" : "sg-badge-bad")">@item.Status</span>
+                            </td>
+                            <td><code>@item.IpAddress</code></td>
+                            <td>@item.DeviceName</td>
+                            <td>@item.BrowserName</td>
+                            <td>
+                                <span class="sg-accounts-name">@item.ActionLabel</span>
+                                <span class="sg-accounts-email">@item.Details</span>
+                            </td>
+                            <td>
+                                @if (item.HasIncidentReport)
+                                {
+                                    <a class="sg-btn-ghost sg-btn--compact" asp-page="/Employee/Incidents/Index">Reported</a>
+                                }
+                                else
+                                {
+                                    <a class="sg-btn-secondary sg-btn--compact" asp-page="/Employee/Incidents/Index" asp-route-report="open" asp-route-eventId="@item.EventId">Report</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.DateError is null && Model.Results.Total > 0)
+        {
+            <footer class="sg-accounts-footer">
+                <p class="sg-accounts-range">Showing @Model.RangeStart–@Model.RangeEnd of @Model.Results.Total results</p>
+                <div class="sg-accounts-pager">
+                    <span class="sg-accounts-page-size">Rows per page: @Model.PageSize</span>
+                    @if (Model.Results.TotalPages > 1)
+                    {
+                        <nav class="sg-accounts-pages" aria-label="Pagination">
+                            @if (Model.PageNumber > 1)
+                            {
+                                <a class="sg-accounts-page-btn" asp-page="LoginActivity" asp-route-from="@Model.From" asp-route-to="@Model.To" asp-route-status="@Model.Status" asp-route-pageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">‹</span>
+                            }
+                            <span class="sg-accounts-page-btn is-current" aria-current="page">@Model.PageNumber</span>
+                            @if (Model.PageNumber < Model.Results.TotalPages)
+                            {
+                                <a class="sg-accounts-page-btn" asp-page="LoginActivity" asp-route-from="@Model.From" asp-route-to="@Model.To" asp-route-status="@Model.Status" asp-route-pageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">›</span>
+                            }
+                        </nav>
+                    }
+                </div>
+            </footer>
+        }
+    </div>
+</div>
+

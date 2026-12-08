@@ -18,6 +18,8 @@ public class ProfileModel : PageModel
     private readonly SignInCompletionService _completion;
     private readonly StepUpGuard _stepUp;
     private readonly SecurityPolicyOptions _policy;
+    private readonly SessionService _sessions;
+    private readonly NotificationService _notifications;
 
     public ProfileModel(
         UserManager<ApplicationUser> users,
@@ -25,7 +27,9 @@ public class ProfileModel : PageModel
         AuditService audit,
         SignInCompletionService completion,
         StepUpGuard stepUp,
-        IOptions<SecurityPolicyOptions> policy)
+        IOptions<SecurityPolicyOptions> policy,
+        SessionService sessions,
+        NotificationService notifications)
     {
         _users = users;
         _photos = photos;
@@ -33,6 +37,8 @@ public class ProfileModel : PageModel
         _completion = completion;
         _stepUp = stepUp;
         _policy = policy.Value;
+        _sessions = sessions;
+        _notifications = notifications;
     }
 
     [BindProperty]
@@ -100,6 +106,16 @@ public class ProfileModel : PageModel
                 TargetUserId = user.Id,
                 Details = "Password changed from profile settings."
             }, cancellationToken);
+            var currentSid = User.FindFirst(AppClaims.SessionId)?.Value;
+            await _sessions.TerminateOtherSessionsAsync(user.Id, currentSid, cancellationToken);
+            await _notifications.NotifyUserAsync(
+                user.Id,
+                "Password changed",
+                "Your account password was changed and other active sessions were signed out.",
+                NotificationCategories.PasswordChanged,
+                Severities.Info,
+                "/Dashboard/Index?profile=open",
+                cancellationToken: cancellationToken);
             await _completion.RefreshStepUpAsync(user);
         }
 

@@ -47,14 +47,14 @@ public class RecoveryCodesModel : PageModel
         if (User.Identity?.IsAuthenticated == true && User.HasClaim(AppClaims.Amr, AppClaims.Mfa))
         {
             TempData["Success"] = "The new recovery codes are active. Older unused codes no longer work.";
-            return RedirectToPage("Security");
+            return RedirectToPage(SignInCompletionService.LandingPage(User), new { profile = "open" });
         }
 
         var user = await _completion.GetActivePreAuthUserAsync(PreAuthStages.ShowRecoveryCodes);
         if (user is null)
             return RedirectToPage("Login");
         await _completion.CompleteAsync(user);
-        return RedirectToPage("/Dashboard/Index");
+        return RedirectToPage(await _completion.LandingPageAsync(user));
     }
 
     private async Task<bool> CanViewAsync()

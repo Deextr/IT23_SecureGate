@@ -11,6 +11,7 @@ public class AuthenticationFlowService
     private readonly SettingsService _settings;
     private readonly MfaService _mfa;
     private readonly TimeProvider _time;
+    private readonly NotificationService? _notifications;
     private readonly string _dummyHash;
 
     public AuthenticationFlowService(
@@ -19,7 +20,8 @@ public class AuthenticationFlowService
         AuditService audit,
         SettingsService settings,
         MfaService mfa,
-        TimeProvider time)
+        TimeProvider time,
+        NotificationService? notifications = null)
     {
         _users = users;
         _hasher = hasher;
@@ -27,6 +29,7 @@ public class AuthenticationFlowService
         _settings = settings;
         _mfa = mfa;
         _time = time;
+        _notifications = notifications;
         _dummyHash = hasher.HashPassword(new ApplicationUser(), "timing-only-value");
     }
 
@@ -115,7 +118,7 @@ public class AuthenticationFlowService
             }, cancellationToken);
             if (locked)
             {
-                await _audit.WriteAsync(new AuditWrite
+                var lockoutEventId = await _audit.WriteAsync(new AuditWrite
                 {
                     EventType = EventTypes.AccountLocked,
                     Outcome = Outcomes.Denied,
@@ -124,6 +127,19 @@ public class AuthenticationFlowService
                     SubjectIdentifier = submitted,
                     Details = "Account locked after repeated password failures."
                 }, cancellationToken);
+
+                if (_notifications is not null)
+                {
+                    await _notifications.NotifyUserAsync(
+                        user.Id,
+                        "Account temporarily locked",
+                        "Multiple failed password attempts triggered a temporary account lockout. Review your login activity after signing back in.",
+                        NotificationCategories.SecurityAlert,
+                        Severities.High,
+                        "/Employee/LoginActivity",
+                        auditEventId: lockoutEventId,
+                        cancellationToken: cancellationToken);
+                }
             }
 
             await Task.Delay(AttemptDelay.Milliseconds(user.AccessFailedCount), cancellationToken);

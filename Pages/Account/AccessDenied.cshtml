@@ -1,7 +1,8 @@
 @page
+@using SecureGate1.Services
 @model SecureGate1.Pages.Account.AccessDeniedModel
 @{
     ViewData["Title"] = "Not allowed";
 }
 <p>Your role does not include that action. The attempt was recorded.</p>
-<p><a class="sg-btn" asp-page="/Dashboard/Index">Dashboard</a></p>
+<p><a class="sg-btn" asp-page="@SignInCompletionService.LandingPage(User)">Dashboard</a></p>

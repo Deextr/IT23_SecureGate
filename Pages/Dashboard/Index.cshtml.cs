@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -23,12 +24,25 @@ public class IndexModel : PageModel
     public DashboardKind Kind { get; private set; }
     public string PayloadJson { get; private set; } = "{}";
 
-    public async Task OnGetAsync(string? preset, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnGetAsync(string? preset, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
     {
         Kind = _dashboard.KindFor(User);
+        if (Kind == DashboardKind.Employee)
+        {
+            var profile = Request.Query["profile"].ToString();
+            return RedirectToPage("/Employee/Inventory/Index", new
+            {
+                preset,
+                from = from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                to = to?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                profile = string.IsNullOrEmpty(profile) ? null : profile
+            });
+        }
+
         Payload = await _dashboard.GetAsync(User, preset, from, to, cancellationToken);
         PayloadJson = JsonSerializer.Serialize(Payload, JsonOptions);
         ViewData["Title"] = "Dashboard";
+        return Page();
     }
 
     public async Task<IActionResult> OnGetRefreshAsync(string? preset, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)

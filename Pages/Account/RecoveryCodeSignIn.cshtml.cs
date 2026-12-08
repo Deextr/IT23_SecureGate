@@ -45,6 +45,6 @@ public class RecoveryCodeSignInModel : PageModel
 
         TempData["RecoveryNotice"] = "You signed in with a recovery code. That code cannot be used again. If you no longer have your authenticator, ask an administrator to reset it after verifying your identity.";
         await _completion.CompleteAsync(user);
-        return RedirectToPage("/Dashboard/Index");
+        return RedirectToPage(await _completion.LandingPageAsync(user));
     }
 }

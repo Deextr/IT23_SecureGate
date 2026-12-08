@@ -1,0 +1,168 @@
+@page
+@using SecureGate1.Models
+@model SecureGate1.Pages.Monitoring.Incidents.IndexModel
+@{
+    ViewData["Title"] = "Security Incidents";
+    var isAdmin = User.IsInRole(Roles.Administrator) || User.IsInRole(Roles.Superadmin);
+}
+<p class="sg-lede">Investigate employee-reported suspicious activity, inspect related authentication logs, and manage escalations.</p>
+
+<div class="sg-accounts sg-audit-logs">
+    <section class="sg-accounts-card sg-audit-filter-card" aria-labelledby="sg-incidents-filter-heading">
+        <header class="sg-audit-filter-card-header">
+            <div>
+                <h2 class="sg-audit-filter-card-title" id="sg-incidents-filter-heading">Filters</h2>
+                <p class="sg-audit-filter-card-hint">Search by Incident ID, employee name/email, or description.</p>
+            </div>
+            <div class="sg-audit-filter-card-actions">
+                @if (Model.HasActiveFilters)
+                {
+                    <a class="sg-btn-ghost sg-audit-clear-filters" asp-page="Index">Clear all</a>
+                }
+                @if (isAdmin)
+                {
+                    <a class="sg-btn-secondary sg-btn--compact" asp-page="Index" asp-route-escalatedOnly="true">Escalated Only</a>
+                }
+            </div>
+        </header>
+
+        <form method="get" class="sg-audit-filter-form">
+            <input type="hidden" name="pageNumber" value="1" />
+            <div class="sg-audit-filter-row sg-audit-filter-row--primary">
+                <div class="sg-field sg-audit-filter-search">
+                    <label class="sg-label" for="search">Search</label>
+                    <input class="sg-input" id="search" name="search" value="@Model.Search" maxlength="100" placeholder="Incident ID, employee, or description…" />
+                </div>
+                <div class="sg-field sg-audit-filter-dates">
+                    <span class="sg-label" id="sg-inc-date-label">Reported date range</span>
+                    <div class="sg-audit-date-inputs" role="group" aria-labelledby="sg-inc-date-label">
+                        <input class="sg-input sg-audit-date-input" type="date" name="from" value="@Model.From" aria-label="From date" />
+                        <span class="sg-recovery-date-sep" aria-hidden="true">to</span>
+                        <input class="sg-input sg-audit-date-input" type="date" name="to" value="@Model.To" aria-label="To date" />
+                    </div>
+                </div>
+            </div>
+            <div class="sg-audit-filter-row sg-audit-filter-row--grid">
+                <div class="sg-field">
+                    <label class="sg-label" for="status">Status</label>
+                    <select class="sg-select" id="status" name="status">
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.Status))">All statuses</option>
+                        @foreach (var status in IncidentStatuses.All)
+                        {
+                            <option value="@status" selected="@(Model.Status == status)">@IncidentStatuses.Label(status)</option>
+                        }
+                    </select>
+                </div>
+                <div class="sg-field">
+                    <label class="sg-label" for="category">Category</label>
+                    <select class="sg-select" id="category" name="category">
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.Category))">All categories</option>
+                        @foreach (var category in IncidentCategories.All)
+                        {
+                            <option value="@category" selected="@(Model.Category == category)">@IncidentCategories.Label(category)</option>
+                        }
+                    </select>
+                </div>
+                <div class="sg-field" style="display:flex; align-items:end;">
+                    <button class="sg-btn sg-btn--compact" type="submit">Apply filters</button>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    @if (!string.IsNullOrEmpty(Model.DateError))
+    {
+        <div class="sg-banner sg-banner-error" role="alert">@Model.DateError</div>
+    }
+
+    <div class="sg-accounts-card">
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Incident ID</th>
+                        <th scope="col">Employee</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Reported</th>
+                        <th scope="col">Related Login</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Assigned</th>
+                        <th scope="col">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (Model.DateError is not null || Model.Results.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="sg-empty">@(Model.DateError is not null ? "Fix the date range to view incidents." : "No matching security incidents.")</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        var inc = item.Incident;
+                        <tr>
+                            <td><code>@inc.IncidentCode</code></td>
+                            <td>
+                                <span class="sg-accounts-name">@item.EmployeeName</span>
+                                <span class="sg-accounts-email">@item.EmployeeEmail</span>
+                            </td>
+                            <td>@IncidentCategories.Label(inc.Category)</td>
+                            <td class="sg-accounts-date">@DisplayTime.Local(inc.CreatedAtUtc)</td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(item.RelatedEventLabel))
+                                {
+                                    <span class="sg-accounts-name">@item.RelatedEventLabel</span>
+                                    <span class="sg-accounts-email">@(item.RelatedIpAddress ?? "Unknown IP")</span>
+                                }
+                                else
+                                {
+                                    <span class="sg-help">Not linked</span>
+                                }
+                            </td>
+                            <td><span class="sg-badge @IncidentStatuses.BadgeClass(inc.Status)">@IncidentStatuses.Label(inc.Status)</span></td>
+                            <td>@(item.AssignedOfficerName ?? inc.ResponsibleRole)</td>
+                            <td>
+                                <a class="sg-btn-secondary sg-btn--compact" asp-page="Details" asp-route-id="@inc.IncidentId">Investigate</a>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.DateError is null && Model.Results.Total > 0)
+        {
+            <footer class="sg-accounts-footer">
+                <p class="sg-accounts-range">Showing @Model.RangeStart–@Model.RangeEnd of @Model.Results.Total results</p>
+                @if (Model.Results.TotalPages > 1)
+                {
+                    <div class="sg-accounts-pager">
+                        <nav class="sg-accounts-pages" aria-label="Pagination">
+                            @if (Model.PageNumber > 1)
+                            {
+                                <a class="sg-accounts-page-btn" asp-page="Index" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-category="@Model.Category" asp-route-escalatedOnly="@Model.EscalatedOnly" asp-route-from="@Model.From" asp-route-to="@Model.To" asp-route-pageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">‹</span>
+                            }
+                            <span class="sg-accounts-page-btn is-current" aria-current="page">@Model.PageNumber</span>
+                            @if (Model.PageNumber < Model.Results.TotalPages)
+                            {
+                                <a class="sg-accounts-page-btn" asp-page="Index" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-category="@Model.Category" asp-route-escalatedOnly="@Model.EscalatedOnly" asp-route-from="@Model.From" asp-route-to="@Model.To" asp-route-pageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">›</span>
+                            }
+                        </nav>
+                    </div>
+                }
+            </footer>
+        }
+    </div>
+</div>
+

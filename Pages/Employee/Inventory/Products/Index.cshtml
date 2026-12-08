@@ -1,0 +1,733 @@
+@page
+@using System.Globalization
+@using System.Text.Json
+@using SecureGate1.Models
+@model SecureGate1.Pages.Employee.Inventory.Products.IndexModel
+@{
+    ViewData["Title"] = "Products";
+    var pageStart = Math.Max(1, Model.PageNumber - 2);
+    var pageEnd = Math.Min(Model.Results.TotalPages, Model.PageNumber + 2);
+}
+
+<div class="sg-inv-page sg-accounts sg-audit-logs" data-inv-products@(Model.OpenModal is not null ? $" data-inv-open-modal=\"{Model.OpenModal}\"" : "")>
+    <div class="sg-inv-head">
+        <div class="sg-inv-head-copy">
+            <h2 class="sg-inv-head-title">Products</h2>
+            <p class="sg-lede">Manage company appliance products, monitor available stock, and activate or deactivate product records.</p>
+        </div>
+        <div class="sg-actions sg-inv-head-actions">
+            <button class="sg-btn sg-btn--compact" type="button" data-inv-create-open>
+                <vc:sg-icon name="plus" />
+                <span>Add Product</span>
+            </button>
+        </div>
+    </div>
+
+    <section class="sg-accounts-card sg-audit-filter-card" aria-labelledby="sg-inv-products-filter-heading">
+        <header class="sg-audit-filter-card-header">
+            <div>
+                <h2 class="sg-audit-filter-card-title" id="sg-inv-products-filter-heading">Search &amp; Filter Products</h2>
+                <p class="sg-audit-filter-card-hint">Search by Product ID, name, category, brand, model, serial number, or location.</p>
+            </div>
+            @if (Model.HasActiveFilters)
+            {
+                <div class="sg-audit-filter-card-actions">
+                    <a class="sg-btn-ghost sg-audit-clear-filters" asp-page="Index">Clear all</a>
+                </div>
+            }
+        </header>
+
+        <form method="get" class="sg-audit-filter-form sg-inv-filter-form" data-inv-filter-form>
+            <input type="hidden" name="pageNumber" value="1" />
+            <div class="sg-field">
+                <label class="sg-label" for="search">Search</label>
+                <div class="sg-accounts-search sg-audit-search-control">
+                    <span class="sg-accounts-search-icon" aria-hidden="true"><vc:sg-icon name="search" /></span>
+                    <input
+                        class="sg-input sg-accounts-search-input"
+                        id="search"
+                        name="search"
+                        value="@Model.Search"
+                        maxlength="100"
+                        placeholder="Search by name, Product ID, brand, model, serial number…"
+                        autocomplete="off"
+                        data-inv-search />
+                </div>
+            </div>
+
+            <div class="sg-inv-filter-grid sg-inv-filter-grid--4">
+                <div class="sg-field">
+                    <label class="sg-label" for="categoryId">Category</label>
+                    <select class="sg-select" id="categoryId" name="categoryId" data-inv-auto-submit>
+                        <option value="" selected="@(!Model.CategoryId.HasValue)">All categories</option>
+                        @foreach (var cat in Model.Categories)
+                        {
+                            <option value="@cat.CategoryId" selected="@(Model.CategoryId == cat.CategoryId)">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="stockStatus">Stock status</label>
+                    <select class="sg-select" id="stockStatus" name="stockStatus" data-inv-auto-submit>
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.StockStatus))">All stock levels</option>
+                        @foreach (var status in InventoryStockStatuses.All)
+                        {
+                            <option value="@status" selected="@(Model.StockStatus == status)">@InventoryStockStatuses.Label(status)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="archiveFilter">Status</label>
+                    <select class="sg-select" id="archiveFilter" name="archiveFilter" data-inv-auto-submit>
+                        <option value="all" selected="@(Model.ArchiveFilter == "all")">All statuses</option>
+                        <option value="active" selected="@(Model.ArchiveFilter == "active")">Active</option>
+                        <option value="inactive" selected="@(Model.ArchiveFilter == "inactive")">Inactive</option>
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="sort">Sort by</label>
+                    <select class="sg-select" id="sort" name="sort" data-inv-auto-submit>
+                        <option value="recent" selected="@(Model.Sort == "recent")">Recently added</option>
+                        <option value="name" selected="@(Model.Sort == "name")">Name (A–Z)</option>
+                        <option value="stock_asc" selected="@(Model.Sort == "stock_asc")">Lowest stock first</option>
+                        <option value="stock_desc" selected="@(Model.Sort == "stock_desc")">Highest stock first</option>
+                        <option value="updated" selected="@(Model.Sort == "updated")">Last updated</option>
+                    </select>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <div class="sg-accounts-card sg-inv-card-table">
+        <div class="sg-table-wrap sg-inv-table-overflow">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Product ID</th>
+                        <th scope="col">Product</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Location</th>
+                        <th scope="col">Last Updated</th>
+                        <th scope="col" class="sg-secops-col-menu"><span class="sg-visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (Model.Results.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="sg-empty">
+                            @(Model.HasActiveFilters
+                                ? "No appliance products match the current search or filters."
+                                : "No products registered yet. Click Add Product to register an appliance.")
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        var rowClasses = new List<string> { "sg-accounts-row" };
+                        if (item.IsArchived)
+                        {
+                            rowClasses.Add("sg-inv-product-row--archived");
+                        }
+                        else if (item.StockStatus == InventoryStockStatuses.OutOfStock)
+                        {
+                            rowClasses.Add("sg-inv-product-row--out");
+                        }
+                        else if (item.StockStatus == InventoryStockStatuses.LowStock)
+                        {
+                            rowClasses.Add("sg-inv-product-row--low");
+                        }
+
+                        var editJson = JsonSerializer.Serialize(new
+                        {
+                            productId = item.ProductId,
+                            productCode = item.ProductCode,
+                            productName = item.ProductName,
+                            categoryId = item.CategoryId,
+                            brand = item.Brand,
+                            model = item.Model,
+                            serialNumber = item.SerialNumber ?? "",
+                            quantity = item.Quantity,
+                            unit = item.Unit,
+                            minimumStockLevel = item.MinimumStockLevel,
+                            location = item.Location ?? "",
+                            description = item.Description ?? "",
+                            rowVersionBase64 = item.RowVersionBase64,
+                            isArchived = item.IsArchived
+                        });
+                        var detailJson = JsonSerializer.Serialize(new
+                        {
+                            productId = item.ProductId,
+                            productCode = item.ProductCode,
+                            productName = item.ProductName,
+                            categoryName = item.CategoryName,
+                            brand = item.Brand,
+                            model = item.Model,
+                            serialNumber = item.SerialNumber ?? "",
+                            quantity = item.Quantity,
+                            unit = item.Unit,
+                            minimumStockLevel = item.MinimumStockLevel,
+                            stockStatusLabel = item.StockStatusLabel,
+                            stockStatusBadgeClass = item.StockStatusBadgeClass,
+                            location = item.Location ?? "",
+                            description = item.Description ?? "",
+                            isArchived = item.IsArchived,
+                            archivedAt = item.ArchivedAtUtc.HasValue ? DisplayTime.Local(item.ArchivedAtUtc.Value) : "",
+                            archivedByName = item.ArchivedByName ?? "",
+                            createdAt = DisplayTime.Local(item.CreatedAtUtc),
+                            createdByName = item.CreatedByName,
+                            updatedAt = DisplayTime.Local(item.UpdatedAtUtc),
+                            lastUpdatedByName = item.LastUpdatedByName,
+                            transactionCount = item.TransactionCount
+                        });
+                        <tr
+                            class="@string.Join(' ', rowClasses)"
+                            data-inv-product-row
+                            data-inv-product-detail="@detailJson"
+                            tabindex="0"
+                            role="button"
+                            aria-label="View details for @item.ProductName"
+                            aria-haspopup="dialog">
+                            <td><span class="sg-inv-code">@item.ProductCode</span></td>
+                            <td>
+                                <span class="sg-accounts-name">@item.ProductName</span>
+                                <span class="sg-inv-sub">
+                                    @item.Brand · @item.Model
+                                    @if (!string.IsNullOrWhiteSpace(item.SerialNumber))
+                                    {
+                                        <span> · SN: @item.SerialNumber</span>
+                                    }
+                                </span>
+                            </td>
+                            <td>@item.CategoryName</td>
+                            <td>
+                                <span class="sg-inv-qty">@item.Quantity.ToString("N0", CultureInfo.InvariantCulture) @item.Unit</span>
+                                <span class="sg-inv-sub">Min: @item.MinimumStockLevel</span>
+                            </td>
+                            <td>
+                                <span class="sg-inv-badges">
+                                    <span class="sg-badge @item.StockStatusBadgeClass">@item.StockStatusLabel</span>
+                                    @if (item.IsArchived)
+                                    {
+                                        <span class="sg-badge sg-badge-neutral">Inactive</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="sg-badge sg-badge-good">Active</span>
+                                    }
+                                </span>
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(item.Location) ? "—" : item.Location)</td>
+                            <td class="sg-accounts-date">@DisplayTime.Local(item.UpdatedAtUtc)</td>
+                            <td class="sg-secops-col-menu">
+                                <div class="sg-row-menu" data-inv-row-menu>
+                                    <button
+                                        class="sg-row-menu-trigger"
+                                        type="button"
+                                        data-inv-menu-toggle
+                                        aria-haspopup="menu"
+                                        aria-expanded="false"
+                                        aria-label="Actions for @item.ProductName">
+                                        <span class="sg-row-menu-glyph" aria-hidden="true">⋮</span>
+                                    </button>
+                                    <div class="sg-row-menu-panel sg-inv-row-menu-panel" role="menu" hidden>
+                                        <button
+                                            class="sg-row-menu-item sg-inv-dropdown-item-btn sg-inv-row-menu-item--icon"
+                                            type="button"
+                                            role="menuitem"
+                                            data-inv-edit-open
+                                            data-inv-product="@editJson">
+                                            <vc:sg-icon name="edit" />
+                                            <span>Edit Product</span>
+                                        </button>
+                                        @if (!item.IsArchived)
+                                        {
+                                            <button
+                                                class="sg-row-menu-item sg-inv-row-menu-item--icon sg-inv-row-menu-item--danger"
+                                                type="button"
+                                                role="menuitem"
+                                                data-inv-archive-open
+                                                data-inv-product-id="@item.ProductId"
+                                                data-inv-product-name="@item.ProductName"
+                                                data-inv-product-code="@item.ProductCode"
+                                                data-inv-archive-action="true">
+                                                <vc:sg-icon name="deactivate" />
+                                                <span>Deactivate Product</span>
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button
+                                                class="sg-row-menu-item sg-inv-dropdown-item-btn sg-inv-row-menu-item--icon sg-inv-row-menu-item--positive"
+                                                type="button"
+                                                role="menuitem"
+                                                data-inv-archive-open
+                                                data-inv-product-id="@item.ProductId"
+                                                data-inv-product-name="@item.ProductName"
+                                                data-inv-product-code="@item.ProductCode"
+                                                data-inv-archive-action="false">
+                                                <vc:sg-icon name="activate" />
+                                                <span>Activate Product</span>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Results.Total > 0)
+        {
+            <footer class="sg-accounts-footer">
+                <p class="sg-accounts-range">Showing @Model.RangeStart–@Model.RangeEnd of @Model.Results.Total results</p>
+                <div class="sg-accounts-pager">
+                    <span class="sg-accounts-page-size">Rows per page: @Model.PageSize</span>
+                    @if (Model.Results.TotalPages > 1)
+                    {
+                        <nav class="sg-accounts-pages" aria-label="Pagination">
+                            @if (Model.PageNumber > 1)
+                            {
+                                <a class="sg-accounts-page-btn"
+                                   asp-page="Index"
+                                   asp-route-search="@Model.Search"
+                                   asp-route-categoryId="@Model.CategoryId"
+                                   asp-route-stockStatus="@Model.StockStatus"
+                                   asp-route-archiveFilter="@Model.ArchiveFilter"
+                                   asp-route-sort="@Model.Sort"
+                                   asp-route-pageNumber="@(Model.PageNumber - 1)"
+                                   aria-label="Previous page">‹</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">‹</span>
+                            }
+                            @for (var p = pageStart; p <= pageEnd; p++)
+                            {
+                                if (p == Model.PageNumber)
+                                {
+                                    <span class="sg-accounts-page-btn is-current" aria-current="page">@p</span>
+                                }
+                                else
+                                {
+                                    <a class="sg-accounts-page-btn"
+                                       asp-page="Index"
+                                       asp-route-search="@Model.Search"
+                                       asp-route-categoryId="@Model.CategoryId"
+                                       asp-route-stockStatus="@Model.StockStatus"
+                                       asp-route-archiveFilter="@Model.ArchiveFilter"
+                                       asp-route-sort="@Model.Sort"
+                                       asp-route-pageNumber="@p">@p</a>
+                                }
+                            }
+                            @if (Model.PageNumber < Model.Results.TotalPages)
+                            {
+                                <a class="sg-accounts-page-btn"
+                                   asp-page="Index"
+                                   asp-route-search="@Model.Search"
+                                   asp-route-categoryId="@Model.CategoryId"
+                                   asp-route-stockStatus="@Model.StockStatus"
+                                   asp-route-archiveFilter="@Model.ArchiveFilter"
+                                   asp-route-sort="@Model.Sort"
+                                   asp-route-pageNumber="@(Model.PageNumber + 1)"
+                                   aria-label="Next page">›</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">›</span>
+                            }
+                        </nav>
+                    }
+                </div>
+            </footer>
+        }
+    </div>
+</div>
+
+<!-- Add Product Modal -->
+<dialog class="sg-modal sg-inv-modal" id="sg-inv-create-modal" aria-labelledby="sg-inv-create-title">
+    <div class="sg-modal-card sg-inv-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-create-title">Add Appliance Product</h2>
+                <p class="sg-modal-subtitle">A unique Product ID is generated automatically upon registration.</p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-create-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <p class="sg-inline-alert sg-inline-alert--error" id="sg-inv-create-error" role="alert" @(string.IsNullOrEmpty(Model.CreateError) ? "hidden" : null)>@Model.CreateError</p>
+
+            <form method="post" asp-page-handler="Create" class="sg-inv-form-stack" id="sg-inv-create-form" data-inv-prevent-double-submit>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Search" value="@Model.Search" />
+                <input type="hidden" name="CategoryId" value="@Model.CategoryId" />
+                <input type="hidden" name="StockStatus" value="@Model.StockStatus" />
+                <input type="hidden" name="ArchiveFilter" value="@Model.ArchiveFilter" />
+                <input type="hidden" name="Sort" value="@Model.Sort" />
+                <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                <input type="hidden" name="CreateIdempotencyKey" value="@Model.CreateIdempotencyKey" />
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateProductName">Product name <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="CreateProductName" name="CreateProductName" value="@Model.CreateProductName" minlength="2" maxlength="150" required placeholder="e.g. Split-Type Inverter AC 1.5HP" />
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateCategorySelection">Category <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <select class="sg-select" id="CreateCategorySelection" name="CreateCategorySelection" required data-inv-category-select="sg-inv-create-new-cat-wrap">
+                            <option value="">Select category…</option>
+                            @foreach (var cat in Model.Categories)
+                            {
+                                <option value="@cat.CategoryId" selected="@(Model.CreateCategorySelection == cat.CategoryId.ToString(CultureInfo.InvariantCulture))">@cat.Name</option>
+                            }
+                            <option value="__new__" selected="@(Model.CreateCategorySelection == "__new__")">+ Add new category…</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sg-field" id="sg-inv-create-new-cat-wrap" @(Model.CreateCategorySelection == "__new__" ? null : "hidden")>
+                    <label class="sg-label" for="CreateNewCategoryName">New category name <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                    <input class="sg-input" id="CreateNewCategoryName" name="CreateNewCategoryName" value="@Model.CreateNewCategoryName" maxlength="80" placeholder="e.g. Air Purifiers" />
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateBrand">Brand <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="CreateBrand" name="CreateBrand" value="@Model.CreateBrand" maxlength="80" required placeholder="e.g. Carrier, Panasonic, LG" />
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateModel">Model <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="CreateModel" name="CreateModel" value="@Model.CreateModel" maxlength="80" required placeholder="e.g. FP-53GCVBE015" />
+                    </div>
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--3">
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateInitialQuantity">Initial quantity</label>
+                        <input class="sg-input" id="CreateInitialQuantity" name="CreateInitialQuantity" type="number" min="0" max="1000000" value="@Model.CreateInitialQuantity" required />
+                        <p class="sg-help sg-inv-help-compact">If above 0, logged as opening Stock In.</p>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateUnit">Unit <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <select class="sg-select" id="CreateUnit" name="CreateUnit" required>
+                            @foreach (var unit in InventoryUnits.DefaultOptions)
+                            {
+                                <option value="@unit" selected="@(Model.CreateUnit == unit)">@unit</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateMinimumStockLevel">Minimum stock level <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="CreateMinimumStockLevel" name="CreateMinimumStockLevel" type="number" min="0" max="1000000" value="@Model.CreateMinimumStockLevel" required />
+                        <p class="sg-help sg-inv-help-compact">Low-stock alert threshold.</p>
+                    </div>
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateSerialNumber">Serial number (optional)</label>
+                        <input class="sg-input" id="CreateSerialNumber" name="CreateSerialNumber" value="@Model.CreateSerialNumber" maxlength="80" autocomplete="off" placeholder="Unique serial number if applicable" />
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="CreateLocation">Storage location (optional)</label>
+                        <input class="sg-input" id="CreateLocation" name="CreateLocation" value="@Model.CreateLocation" maxlength="120" placeholder="e.g. Main Storage – Rack B2" />
+                    </div>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="CreateDescription">Description (optional)</label>
+                    <textarea class="sg-textarea" id="CreateDescription" name="CreateDescription" rows="3" maxlength="1000" placeholder="Key appliance specifications, warranty note, or usage notes.">@Model.CreateDescription</textarea>
+                </div>
+
+                <footer class="sg-inv-modal-actions">
+                    <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-create-modal">Cancel</button>
+                    <button class="sg-btn" type="submit" data-submit>Register Product</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+</dialog>
+
+<!-- Edit Product Modal -->
+<dialog class="sg-modal sg-inv-modal" id="sg-inv-edit-modal" aria-labelledby="sg-inv-edit-title">
+    <div class="sg-modal-card sg-inv-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-edit-title">Edit Product Information</h2>
+                <p class="sg-modal-subtitle">Stock quantities are adjusted only through Stock In, Stock Out, or transaction reversals.</p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-edit-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <p class="sg-inline-alert sg-inline-alert--error" id="sg-inv-edit-error" role="alert" @(string.IsNullOrEmpty(Model.EditError) ? "hidden" : null)>@Model.EditError</p>
+
+            <form method="post" asp-page-handler="Edit" class="sg-inv-form-stack" id="sg-inv-edit-form" data-inv-prevent-double-submit>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Search" value="@Model.Search" />
+                <input type="hidden" name="CategoryId" value="@Model.CategoryId" />
+                <input type="hidden" name="StockStatus" value="@Model.StockStatus" />
+                <input type="hidden" name="ArchiveFilter" value="@Model.ArchiveFilter" />
+                <input type="hidden" name="Sort" value="@Model.Sort" />
+                <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                <input type="hidden" id="EditProductId" name="EditProductId" value="@Model.EditProductId" />
+                <input type="hidden" id="EditProductCodeDisplay" name="EditProductCodeDisplay" value="@Model.EditProductCodeDisplay" />
+                <input type="hidden" id="EditCurrentQuantityDisplay" name="EditCurrentQuantityDisplay" value="@Model.EditCurrentQuantityDisplay" />
+                <input type="hidden" id="EditRowVersionBase64" name="EditRowVersionBase64" value="@Model.EditRowVersionBase64" />
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <span class="sg-label">Product ID</span>
+                        <span class="sg-input-readonly" id="sg-inv-edit-code-text">@(string.IsNullOrEmpty(Model.EditProductCodeDisplay) ? "—" : Model.EditProductCodeDisplay)</span>
+                    </div>
+                    <div class="sg-field">
+                        <span class="sg-label">Current stock (read-only)</span>
+                        <span class="sg-input-readonly" id="sg-inv-edit-qty-text">@Model.EditCurrentQuantityDisplay @Model.EditUnit</span>
+                    </div>
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditProductName">Product name <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="EditProductName" name="EditProductName" value="@Model.EditProductName" minlength="2" maxlength="150" required />
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditCategorySelection">Category <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <select class="sg-select" id="EditCategorySelection" name="EditCategorySelection" required data-inv-category-select="sg-inv-edit-new-cat-wrap">
+                            <option value="">Select category…</option>
+                            @foreach (var cat in Model.Categories)
+                            {
+                                <option value="@cat.CategoryId" selected="@(Model.EditCategorySelection == cat.CategoryId.ToString(CultureInfo.InvariantCulture))">@cat.Name</option>
+                            }
+                            <option value="__new__" selected="@(Model.EditCategorySelection == "__new__")">+ Add new category…</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sg-field" id="sg-inv-edit-new-cat-wrap" @(Model.EditCategorySelection == "__new__" ? null : "hidden")>
+                    <label class="sg-label" for="EditNewCategoryName">New category name <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                    <input class="sg-input" id="EditNewCategoryName" name="EditNewCategoryName" value="@Model.EditNewCategoryName" maxlength="80" placeholder="Enter category name" />
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditBrand">Brand <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="EditBrand" name="EditBrand" value="@Model.EditBrand" maxlength="80" required />
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditModel">Model <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="EditModel" name="EditModel" value="@Model.EditModel" maxlength="80" required />
+                    </div>
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditUnit">Unit <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <select class="sg-select" id="EditUnit" name="EditUnit" required>
+                            @foreach (var unit in InventoryUnits.DefaultOptions)
+                            {
+                                <option value="@unit" selected="@(Model.EditUnit == unit)">@unit</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditMinimumStockLevel">Minimum stock level <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <input class="sg-input" id="EditMinimumStockLevel" name="EditMinimumStockLevel" type="number" min="0" max="1000000" value="@Model.EditMinimumStockLevel" required />
+                    </div>
+                </div>
+
+                <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditSerialNumber">Serial number (optional)</label>
+                        <input class="sg-input" id="EditSerialNumber" name="EditSerialNumber" value="@Model.EditSerialNumber" maxlength="80" autocomplete="off" />
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="EditLocation">Storage location (optional)</label>
+                        <input class="sg-input" id="EditLocation" name="EditLocation" value="@Model.EditLocation" maxlength="120" />
+                    </div>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="EditDescription">Description (optional)</label>
+                    <textarea class="sg-textarea" id="EditDescription" name="EditDescription" rows="3" maxlength="1000">@Model.EditDescription</textarea>
+                </div>
+
+                <footer class="sg-inv-modal-actions">
+                    <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-edit-modal">Cancel</button>
+                    <button class="sg-btn" type="submit" data-submit>Save Changes</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+</dialog>
+
+<!-- Product Details Modal -->
+<dialog class="sg-modal sg-inv-modal sg-inv-modal--wide" id="sg-inv-product-detail-modal" aria-labelledby="sg-inv-pd-title">
+    <div class="sg-modal-card sg-inv-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-pd-title">Product Details</h2>
+                <p class="sg-modal-subtitle" id="sg-inv-pd-subtitle"></p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-product-detail-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <dl class="sg-recovery-review-summary">
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Product ID</dt>
+                    <dd><span class="sg-inv-code" id="sg-inv-pd-code"></span></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Product Name</dt>
+                    <dd id="sg-inv-pd-name"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Category</dt>
+                    <dd id="sg-inv-pd-category"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Status</dt>
+                    <dd id="sg-inv-pd-status"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Brand</dt>
+                    <dd id="sg-inv-pd-brand"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Model</dt>
+                    <dd id="sg-inv-pd-model"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Serial Number</dt>
+                    <dd id="sg-inv-pd-serial">—</dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Available Stock</dt>
+                    <dd id="sg-inv-pd-stock"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Minimum Stock Level</dt>
+                    <dd id="sg-inv-pd-min-stock"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Total Units Received</dt>
+                    <dd class="sg-inv-qty sg-inv-qty--in" id="sg-inv-pd-received">—</dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Total Units Released</dt>
+                    <dd class="sg-inv-qty sg-inv-qty--out" id="sg-inv-pd-released">—</dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Storage Location</dt>
+                    <dd id="sg-inv-pd-location">—</dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Recorded Transactions</dt>
+                    <dd id="sg-inv-pd-tx-count"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Date Added</dt>
+                    <dd id="sg-inv-pd-created"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Added By</dt>
+                    <dd id="sg-inv-pd-created-by"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Last Updated</dt>
+                    <dd id="sg-inv-pd-updated"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Updated By</dt>
+                    <dd id="sg-inv-pd-updated-by"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item" id="sg-inv-pd-archived-row" hidden>
+                    <dt>Deactivated On</dt>
+                    <dd id="sg-inv-pd-archived"></dd>
+                </div>
+            </dl>
+
+            <div class="sg-recovery-review-block">
+                <h3 class="sg-recovery-review-block-title">Description</h3>
+                <p class="sg-recovery-review-notes" id="sg-inv-pd-description">—</p>
+            </div>
+
+            <div class="sg-recovery-review-block" id="sg-inv-pd-history-section">
+                <h3 class="sg-recovery-review-block-title">Transaction History</h3>
+                <p class="sg-inv-pd-history-meta" id="sg-inv-pd-history-status">Loading transaction history…</p>
+                <div class="sg-table-wrap" id="sg-inv-pd-history-wrap" hidden>
+                    <table class="sg-table sg-accounts-table sg-inv-pd-history-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Transaction ID</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Quantity</th>
+                                <th scope="col">Balance</th>
+                                <th scope="col">Date</th>
+                                <th scope="col">Processed By</th>
+                                <th scope="col">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sg-inv-pd-history-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <footer class="sg-inv-modal-actions">
+                <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-product-detail-modal">Close</button>
+            </footer>
+        </div>
+    </div>
+</dialog>
+
+<!-- Deactivate / Activate Confirmation Modal -->
+<dialog class="sg-modal sg-inv-modal--sm" id="sg-inv-archive-modal" aria-labelledby="sg-inv-archive-title">
+    <div class="sg-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-archive-title">Deactivate Product</h2>
+                <p class="sg-modal-subtitle" id="sg-inv-archive-subtitle">Mark this product inactive while preserving existing history.</p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-archive-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <p id="sg-inv-archive-message"></p>
+            <form method="post" asp-page-handler="ToggleArchive" id="sg-inv-archive-form" data-inv-prevent-double-submit>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Search" value="@Model.Search" />
+                <input type="hidden" name="CategoryId" value="@Model.CategoryId" />
+                <input type="hidden" name="StockStatus" value="@Model.StockStatus" />
+                <input type="hidden" name="ArchiveFilter" value="@Model.ArchiveFilter" />
+                <input type="hidden" name="Sort" value="@Model.Sort" />
+                <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                <input type="hidden" id="sg-inv-archive-product-id" name="productId" value="" />
+                <input type="hidden" id="sg-inv-archive-flag" name="archive" value="true" />
+                <footer class="sg-inv-modal-actions">
+                    <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-archive-modal">Cancel</button>
+                    <button class="sg-btn-danger" type="submit" id="sg-inv-archive-submit" data-submit>Confirm</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/employee-inventory.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,660 @@
+@page
+@using System.Globalization
+@using System.Text.Json
+@using SecureGate1.Models
+@model SecureGate1.Pages.Employee.Inventory.TransactionsModel
+@{
+    ViewData["Title"] = "Transaction History";
+    var pageStart = Math.Max(1, Model.PageNumber - 2);
+    var pageEnd = Math.Min(Model.Results.TotalPages, Model.PageNumber + 2);
+}
+
+<div class="sg-inv-page sg-accounts sg-audit-logs" data-inv-transactions@(Model.OpenModal is not null ? $" data-inv-open-modal=\"{Model.OpenModal}\"" : "")>
+    <div class="sg-inv-head">
+        <p class="sg-lede">View all incoming and outgoing appliance movements, and record Stock In or Stock Out transactions directly from this page.</p>
+        <div class="sg-actions sg-inv-head-actions">
+            <button class="sg-btn sg-btn--compact" type="button" data-inv-stockin-open>
+                <vc:sg-icon name="stock-in" />
+                <span>Stock In</span>
+            </button>
+            <button class="sg-btn-secondary sg-btn--compact" type="button" data-inv-stockout-open>
+                <vc:sg-icon name="stock-out" />
+                <span>Stock Out</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="sg-inv-tx-live-banner" class="sg-banner sg-banner-success" role="status" hidden></div>
+
+    <section class="sg-accounts-card sg-audit-filter-card" aria-labelledby="sg-inv-tx-filters-heading">
+        <header class="sg-audit-filter-card-header">
+            <div>
+                <h2 class="sg-audit-filter-card-title" id="sg-inv-tx-filters-heading">Filter Transactions</h2>
+                <p class="sg-audit-filter-card-hint">Search by Transaction ID, product name, Product ID, reference number, recipient, or employee.</p>
+            </div>
+            @if (Model.HasActiveFilters)
+            {
+                <div class="sg-audit-filter-card-actions">
+                    <a class="sg-btn-ghost sg-audit-clear-filters" asp-page="Transactions">Clear all</a>
+                </div>
+            }
+        </header>
+
+        <form method="get" class="sg-audit-filter-form sg-inv-filter-form" data-inv-filter-form>
+            <input type="hidden" name="pageNumber" value="1" />
+
+            <div class="sg-audit-filter-row sg-audit-filter-row--primary">
+                <div class="sg-field sg-audit-filter-search">
+                    <label class="sg-label" for="search">Search</label>
+                    <div class="sg-accounts-search sg-audit-search-control">
+                        <span class="sg-accounts-search-icon" aria-hidden="true"><vc:sg-icon name="search" /></span>
+                        <input
+                            class="sg-input sg-accounts-search-input"
+                            id="search"
+                            name="search"
+                            value="@Model.Search"
+                            maxlength="100"
+                            placeholder="Transaction ID, product name, ref #, recipient, remarks…"
+                            autocomplete="off"
+                            data-inv-search />
+                    </div>
+                </div>
+                <div class="sg-field sg-audit-filter-dates">
+                    <span class="sg-label" id="sg-inv-date-range-label">Transaction date range</span>
+                    <div class="sg-audit-date-inputs" role="group" aria-labelledby="sg-inv-date-range-label">
+                        <label class="sg-visually-hidden" for="from">From date</label>
+                        <input class="sg-input sg-audit-date-input" type="date" id="from" name="from" value="@Model.From" data-inv-date-range="from" />
+                        <span class="sg-recovery-date-sep" aria-hidden="true">to</span>
+                        <label class="sg-visually-hidden" for="to">To date</label>
+                        <input class="sg-input sg-audit-date-input" type="date" id="to" name="to" value="@Model.To" data-inv-date-range="to" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="sg-inv-filter-grid sg-inv-filter-grid--3">
+                <div class="sg-field">
+                    <label class="sg-label" for="transactionType">Transaction type</label>
+                    <select class="sg-select" id="transactionType" name="transactionType" data-inv-auto-submit>
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.TransactionType))">All types</option>
+                        <option value="@InventoryTransactionTypes.StockIn" selected="@(Model.TransactionType == InventoryTransactionTypes.StockIn)">Stock In</option>
+                        <option value="@InventoryTransactionTypes.StockOut" selected="@(Model.TransactionType == InventoryTransactionTypes.StockOut)">Stock Out</option>
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="categoryName">Category</label>
+                    <select class="sg-select" id="categoryName" name="categoryName" data-inv-auto-submit>
+                        <option value="" selected="@(string.IsNullOrEmpty(Model.CategoryName))">All categories</option>
+                        @foreach (var cat in Model.Categories)
+                        {
+                            <option value="@cat.Name" selected="@(string.Equals(Model.CategoryName, cat.Name, StringComparison.OrdinalIgnoreCase))">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <span class="sg-label">Quick action</span>
+                    <button class="sg-btn-secondary sg-btn--compact" type="submit">Apply filters</button>
+                </div>
+            </div>
+        </form>
+    </section>
+
+    <p class="sg-banner sg-banner-error" id="sg-inv-date-client-error" role="alert" hidden></p>
+
+    @if (!string.IsNullOrEmpty(Model.DateError))
+    {
+        <div class="sg-banner sg-banner-error" role="alert">@Model.DateError</div>
+    }
+
+    <div class="sg-accounts-card" id="sg-inv-tx-card">
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Transaction ID</th>
+                        <th scope="col">Product</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Date</th>
+                    </tr>
+                </thead>
+                <tbody id="sg-inv-tx-tbody">
+                @if (Model.DateError is not null || Model.Results.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" class="sg-empty">
+                            @(Model.DateError is not null
+                                ? "Adjust the date range to view transactions."
+                                : (Model.HasActiveFilters
+                                    ? "No inventory transactions match the current filters."
+                                    : "No inventory transactions have been recorded yet. Use Stock In or Stock Out above to add one."))
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var tx in Model.Results.Items)
+                    {
+                        var isIn = tx.TransactionType == InventoryTransactionTypes.StockIn;
+                        var productUrl = Url.Page("/Employee/Inventory/Products/Details", new { id = tx.ProductId }) ?? "";
+                        var txJson = JsonSerializer.Serialize(new
+                        {
+                            transactionId = tx.TransactionId,
+                            transactionCode = tx.TransactionCode,
+                            productId = tx.ProductId,
+                            productCode = tx.ProductCodeSnapshot,
+                            productName = tx.ProductNameSnapshot,
+                            categoryName = tx.CategoryNameSnapshot,
+                            unit = tx.UnitSnapshot,
+                            productUrl,
+                            productIsArchived = tx.ProductIsArchived,
+                            transactionType = tx.TransactionType,
+                            typeLabel = tx.TransactionTypeLabel,
+                            typeBadge = tx.TransactionTypeBadgeClass,
+                            quantity = tx.Quantity,
+                            quantityBefore = tx.QuantityBefore,
+                            quantityAfter = tx.QuantityAfter,
+                            transactionDate = tx.TransactionDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture),
+                            recordedAt = DisplayTime.Local(tx.RecordedAtUtc),
+                            referenceNumber = tx.ReferenceNumber ?? "",
+                            recipientOrDepartment = tx.RecipientOrDepartment ?? "",
+                            reason = tx.Reason ?? "",
+                            remarks = tx.Remarks ?? "",
+                            processedBy = tx.ProcessedByName
+                        });
+                        <tr
+                            class="sg-accounts-row"
+                            data-inv-tx-row
+                            data-inv-tx="@txJson"
+                            tabindex="0"
+                            role="button"
+                            aria-label="View details for transaction @tx.TransactionCode"
+                            aria-haspopup="dialog">
+                            <td><span class="sg-inv-code">@tx.TransactionCode</span></td>
+                            <td><span class="sg-accounts-name">@tx.ProductNameSnapshot</span></td>
+                            <td><span class="sg-badge @tx.TransactionTypeBadgeClass">@tx.TransactionTypeLabel</span></td>
+                            <td>
+                                <span class="sg-inv-qty @(isIn ? "sg-inv-qty--in" : "sg-inv-qty--out")">
+                                    @(isIn ? "+" : "-")@tx.Quantity.ToString("N0", CultureInfo.InvariantCulture) @tx.UnitSnapshot
+                                </span>
+                            </td>
+                            <td class="sg-accounts-date">@tx.TransactionDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.DateError is null && Model.Results.Total > 0)
+        {
+            <footer class="sg-accounts-footer">
+                <p class="sg-accounts-range">Showing @Model.RangeStart–@Model.RangeEnd of @Model.Results.Total results</p>
+                <div class="sg-accounts-pager">
+                    <span class="sg-accounts-page-size">Rows per page: @Model.PageSize</span>
+                    @if (Model.Results.TotalPages > 1)
+                    {
+                        <nav class="sg-accounts-pages" aria-label="Pagination">
+                            @if (Model.PageNumber > 1)
+                            {
+                                <a class="sg-accounts-page-btn"
+                                   asp-page="Transactions"
+                                   asp-route-search="@Model.Search"
+                                   asp-route-transactionType="@Model.TransactionType"
+                                   asp-route-categoryName="@Model.CategoryName"
+                                   asp-route-from="@Model.From"
+                                   asp-route-to="@Model.To"
+                                   asp-route-pageNumber="@(Model.PageNumber - 1)"
+                                   aria-label="Previous page">‹</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">‹</span>
+                            }
+                            @for (var p = pageStart; p <= pageEnd; p++)
+                            {
+                                if (p == Model.PageNumber)
+                                {
+                                    <span class="sg-accounts-page-btn is-current" aria-current="page">@p</span>
+                                }
+                                else
+                                {
+                                    <a class="sg-accounts-page-btn"
+                                       asp-page="Transactions"
+                                       asp-route-search="@Model.Search"
+                                       asp-route-transactionType="@Model.TransactionType"
+                                       asp-route-categoryName="@Model.CategoryName"
+                                       asp-route-from="@Model.From"
+                                       asp-route-to="@Model.To"
+                                       asp-route-pageNumber="@p">@p</a>
+                                }
+                            }
+                            @if (Model.PageNumber < Model.Results.TotalPages)
+                            {
+                                <a class="sg-accounts-page-btn"
+                                   asp-page="Transactions"
+                                   asp-route-search="@Model.Search"
+                                   asp-route-transactionType="@Model.TransactionType"
+                                   asp-route-categoryName="@Model.CategoryName"
+                                   asp-route-from="@Model.From"
+                                   asp-route-to="@Model.To"
+                                   asp-route-pageNumber="@(Model.PageNumber + 1)"
+                                   aria-label="Next page">›</a>
+                            }
+                            else
+                            {
+                                <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">›</span>
+                            }
+                        </nav>
+                    }
+                </div>
+            </footer>
+        }
+    </div>
+</div>
+
+<!-- Stock In Modal -->
+<dialog class="sg-modal sg-inv-modal" id="sg-inv-stockin-modal" aria-labelledby="sg-inv-stockin-title">
+    <div class="sg-modal-card sg-inv-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-stockin-title">Record Stock In</h2>
+                <p class="sg-modal-subtitle">Record newly received appliances, supplier deliveries, or approved restocks. Stock updates automatically.</p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-stockin-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <p class="sg-inline-alert sg-inline-alert--error" id="sg-inv-stockin-error" role="alert" @(string.IsNullOrEmpty(Model.StockInError) ? "hidden" : null)>@Model.StockInError</p>
+
+            @if (Model.ActiveProducts.Count == 0)
+            {
+                <div class="sg-banner sg-banner-warning" role="status">
+                    No active appliance products are registered yet.
+                    <a asp-page="/Employee/Inventory/Products/Index" asp-route-create="open">Add a product first</a> before recording Stock In.
+                </div>
+                <footer class="sg-inv-modal-actions">
+                    <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-stockin-modal">Close</button>
+                    <a class="sg-btn" asp-page="/Employee/Inventory/Products/Index" asp-route-create="open">Add Product</a>
+                </footer>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="StockIn" class="sg-inv-form-stack" id="sg-inv-stockin-form" data-inv-tx-modal-form="in" novalidate>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Search" value="@Model.Search" />
+                    <input type="hidden" name="TransactionType" value="@Model.TransactionType" />
+                    <input type="hidden" name="CategoryName" value="@Model.CategoryName" />
+                    <input type="hidden" name="From" value="@Model.From" />
+                    <input type="hidden" name="To" value="@Model.To" />
+                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                    <input type="hidden" id="StockInIdempotencyKey" name="StockInIdempotencyKey" value="@Model.StockInIdempotencyKey" />
+
+                    <div class="sg-field">
+                        <label class="sg-label" for="StockInProductId">Product <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <select class="sg-select" id="StockInProductId" name="StockInProductId" required data-inv-modal-product="in">
+                            <option value="">Select an appliance product…</option>
+                            @foreach (var item in Model.ActiveProducts)
+                            {
+                                <option
+                                    value="@item.ProductId"
+                                    selected="@(Model.StockInProductId == item.ProductId)"
+                                    data-code="@item.ProductCode"
+                                    data-name="@item.ProductName"
+                                    data-brand="@item.Brand"
+                                    data-model="@item.Model"
+                                    data-category="@item.CategoryName"
+                                    data-qty="@item.Quantity"
+                                    data-min="@item.MinimumStockLevel"
+                                    data-unit="@item.Unit"
+                                    data-status="@item.StockStatusLabel"
+                                    data-badge="@item.StockStatusBadgeClass">
+                                    @item.ProductCode — @item.ProductName (@item.Brand @item.Model) · Available: @item.Quantity @item.Unit
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="sg-inv-preview" id="sg-inv-stockin-preview" hidden aria-live="polite">
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Current Stock</span>
+                            <span class="sg-inv-preview-val" id="sg-inv-stockin-current">—</span>
+                        </div>
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Min Level</span>
+                            <span class="sg-inv-preview-val" id="sg-inv-stockin-min">—</span>
+                        </div>
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Current Status</span>
+                            <span id="sg-inv-stockin-status"></span>
+                        </div>
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">After Stock In</span>
+                            <span class="sg-inv-preview-val sg-inv-preview-val--good" id="sg-inv-stockin-after">—</span>
+                        </div>
+                    </div>
+
+                    <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                        <div class="sg-field">
+                            <label class="sg-label" for="StockInQuantity">Quantity received <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                            <input
+                                class="sg-input"
+                                id="StockInQuantity"
+                                name="StockInQuantity"
+                                type="number"
+                                min="1"
+                                max="100000"
+                                step="1"
+                                value="@(Model.StockInQuantity > 0 ? Model.StockInQuantity : 1)"
+                                required
+                                data-inv-modal-qty="in" />
+                            <p class="sg-help sg-inv-help-compact">Must be greater than zero.</p>
+                        </div>
+
+                        <div class="sg-field">
+                            <label class="sg-label" for="StockInTransactionDate">Transaction date <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                            <input
+                                class="sg-input"
+                                id="StockInTransactionDate"
+                                name="StockInTransactionDate"
+                                type="date"
+                                value="@Model.StockInTransactionDate"
+                                min="2000-01-01"
+                                max="@Model.MaxDateIso"
+                                data-default-date="@Model.MaxDateIso"
+                                required />
+                        </div>
+                    </div>
+
+                    <div class="sg-field">
+                        <label class="sg-label" for="StockInReferenceNumber">Reference / PO number (optional)</label>
+                        <input
+                            class="sg-input"
+                            id="StockInReferenceNumber"
+                            name="StockInReferenceNumber"
+                            value="@Model.StockInReferenceNumber"
+                            maxlength="64"
+                            autocomplete="off"
+                            placeholder="e.g. PO-2026-0148 or DR-5509" />
+                    </div>
+
+                    <div class="sg-field">
+                        <label class="sg-label" for="StockInRemarks">Remarks (optional)</label>
+                        <textarea
+                            class="sg-textarea"
+                            id="StockInRemarks"
+                            name="StockInRemarks"
+                            rows="3"
+                            maxlength="1000"
+                            placeholder="Supplier delivery details, condition notes, or restock approval note.">@Model.StockInRemarks</textarea>
+                    </div>
+
+                    <div class="sg-field">
+                        <span class="sg-label">Processed by</span>
+                        <span class="sg-input-readonly">@Model.ProcessedByDisplay</span>
+                    </div>
+
+                    <footer class="sg-inv-modal-actions">
+                        <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-stockin-modal">Cancel</button>
+                        <button class="sg-btn" type="submit" id="sg-inv-stockin-submit">Record Stock In</button>
+                    </footer>
+                </form>
+            }
+        </div>
+    </div>
+</dialog>
+
+<!-- Stock Out Modal -->
+<dialog class="sg-modal sg-inv-modal" id="sg-inv-stockout-modal" aria-labelledby="sg-inv-stockout-title">
+    <div class="sg-modal-card sg-inv-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-stockout-title">Record Stock Out</h2>
+                <p class="sg-modal-subtitle">Record appliances issued to employees or departments, transferred, or removed from stock. Cannot go negative.</p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-stockout-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <p class="sg-inline-alert sg-inline-alert--error" id="sg-inv-stockout-error" role="alert" @(string.IsNullOrEmpty(Model.StockOutError) ? "hidden" : null)>@Model.StockOutError</p>
+            <p class="sg-inline-alert sg-inv-inline-warn" id="sg-inv-stockout-warn" role="status" hidden></p>
+
+            @if (Model.ActiveProducts.Count == 0)
+            {
+                <div class="sg-banner sg-banner-warning" role="status">
+                    No active appliance products are registered yet.
+                    <a asp-page="/Employee/Inventory/Products/Index" asp-route-create="open">Add a product first</a> before recording Stock Out.
+                </div>
+                <footer class="sg-inv-modal-actions">
+                    <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-stockout-modal">Close</button>
+                    <a class="sg-btn" asp-page="/Employee/Inventory/Products/Index" asp-route-create="open">Add Product</a>
+                </footer>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="StockOut" class="sg-inv-form-stack" id="sg-inv-stockout-form" data-inv-tx-modal-form="out" novalidate>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Search" value="@Model.Search" />
+                    <input type="hidden" name="TransactionType" value="@Model.TransactionType" />
+                    <input type="hidden" name="CategoryName" value="@Model.CategoryName" />
+                    <input type="hidden" name="From" value="@Model.From" />
+                    <input type="hidden" name="To" value="@Model.To" />
+                    <input type="hidden" name="PageNumber" value="@Model.PageNumber" />
+                    <input type="hidden" id="StockOutIdempotencyKey" name="StockOutIdempotencyKey" value="@Model.StockOutIdempotencyKey" />
+
+                    <div class="sg-field">
+                        <label class="sg-label" for="StockOutProductId">Product <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                        <select class="sg-select" id="StockOutProductId" name="StockOutProductId" required data-inv-modal-product="out">
+                            <option value="">Select an appliance product…</option>
+                            @foreach (var item in Model.ActiveProducts)
+                            {
+                                var avail = item.Quantity == 0
+                                    ? "Out of Stock (0 available)"
+                                    : $"Available: {item.Quantity} {item.Unit}";
+                                <option
+                                    value="@item.ProductId"
+                                    selected="@(Model.StockOutProductId == item.ProductId)"
+                                    data-code="@item.ProductCode"
+                                    data-name="@item.ProductName"
+                                    data-brand="@item.Brand"
+                                    data-model="@item.Model"
+                                    data-category="@item.CategoryName"
+                                    data-qty="@item.Quantity"
+                                    data-min="@item.MinimumStockLevel"
+                                    data-unit="@item.Unit"
+                                    data-status="@item.StockStatusLabel"
+                                    data-badge="@item.StockStatusBadgeClass">
+                                    @item.ProductCode — @item.ProductName (@item.Brand @item.Model) · @avail
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="sg-inv-preview" id="sg-inv-stockout-preview" hidden aria-live="polite">
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Available Stock</span>
+                            <span class="sg-inv-preview-val" id="sg-inv-stockout-current">—</span>
+                        </div>
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Min Level</span>
+                            <span class="sg-inv-preview-val" id="sg-inv-stockout-min">—</span>
+                        </div>
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Current Status</span>
+                            <span id="sg-inv-stockout-status"></span>
+                        </div>
+                        <div class="sg-inv-preview-item">
+                            <span class="sg-inv-preview-label">Remaining After</span>
+                            <span class="sg-inv-preview-val" id="sg-inv-stockout-after">—</span>
+                        </div>
+                    </div>
+
+                    <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                        <div class="sg-field">
+                            <label class="sg-label" for="StockOutQuantity">Quantity released <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                            <input
+                                class="sg-input"
+                                id="StockOutQuantity"
+                                name="StockOutQuantity"
+                                type="number"
+                                min="1"
+                                max="100000"
+                                step="1"
+                                value="@(Model.StockOutQuantity > 0 ? Model.StockOutQuantity : 1)"
+                                required
+                                data-inv-modal-qty="out" />
+                            <p class="sg-help sg-inv-help-compact" id="sg-inv-stockout-qty-help">Must be greater than zero and not exceed available stock.</p>
+                        </div>
+
+                        <div class="sg-field">
+                            <label class="sg-label" for="StockOutTransactionDate">Transaction date <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                            <input
+                                class="sg-input"
+                                id="StockOutTransactionDate"
+                                name="StockOutTransactionDate"
+                                type="date"
+                                value="@Model.StockOutTransactionDate"
+                                min="2000-01-01"
+                                max="@Model.MaxDateIso"
+                                data-default-date="@Model.MaxDateIso"
+                                required />
+                        </div>
+                    </div>
+
+                    <div class="sg-inv-form-grid sg-inv-form-grid--2">
+                        <div class="sg-field">
+                            <label class="sg-label" for="StockOutReason">Reason <span class="sg-inv-req" aria-hidden="true">*</span></label>
+                            <select class="sg-select" id="StockOutReason" name="StockOutReason" required>
+                                @foreach (var reason in StockOutReasons.SelectableOptions)
+                                {
+                                    <option value="@reason" selected="@(Model.StockOutReason == reason)">@reason</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="sg-field">
+                            <label class="sg-label" for="StockOutRecipientOrDepartment">Recipient or department (optional)</label>
+                            <input
+                                class="sg-input"
+                                id="StockOutRecipientOrDepartment"
+                                name="StockOutRecipientOrDepartment"
+                                value="@Model.StockOutRecipientOrDepartment"
+                                maxlength="120"
+                                placeholder="e.g. Finance Dept / Maria Santos" />
+                        </div>
+                    </div>
+
+                    <div class="sg-field">
+                        <label class="sg-label" for="StockOutRemarks">Remarks (optional)</label>
+                        <textarea
+                            class="sg-textarea"
+                            id="StockOutRemarks"
+                            name="StockOutRemarks"
+                            rows="3"
+                            maxlength="1000"
+                            placeholder="Issuance slip reference, defect description, transfer location, or approval notes.">@Model.StockOutRemarks</textarea>
+                    </div>
+
+                    <div class="sg-field">
+                        <span class="sg-label">Processed by</span>
+                        <span class="sg-input-readonly">@Model.ProcessedByDisplay</span>
+                    </div>
+
+                    <footer class="sg-inv-modal-actions">
+                        <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-stockout-modal">Cancel</button>
+                        <button class="sg-btn" type="submit" id="sg-inv-stockout-submit">Record Stock Out</button>
+                    </footer>
+                </form>
+            }
+        </div>
+    </div>
+</dialog>
+
+<!-- Transaction Details Modal -->
+<dialog class="sg-modal sg-inv-modal" id="sg-inv-tx-modal" aria-labelledby="sg-inv-tx-title">
+    <div class="sg-modal-card sg-inv-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-inv-tx-title">Transaction Details</h2>
+                <p class="sg-modal-subtitle" id="sg-inv-tx-subtitle"></p>
+            </div>
+            <button class="sg-modal-close" type="button" data-inv-modal-close="sg-inv-tx-modal" aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-inv-modal-body">
+            <dl class="sg-recovery-review-summary">
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Transaction ID</dt>
+                    <dd><span class="sg-inv-code" id="sg-inv-tx-code"></span></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Transaction Type</dt>
+                    <dd id="sg-inv-tx-type"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Product</dt>
+                    <dd><a class="sg-inv-row-link" id="sg-inv-tx-product-link" href="#"></a></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Product ID</dt>
+                    <dd><span class="sg-inv-code" id="sg-inv-tx-product-code"></span></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Category</dt>
+                    <dd id="sg-inv-tx-category"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Quantity</dt>
+                    <dd id="sg-inv-tx-qty"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Stock Balance</dt>
+                    <dd id="sg-inv-tx-balance"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Transaction Date</dt>
+                    <dd id="sg-inv-tx-date"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Recorded Timestamp</dt>
+                    <dd id="sg-inv-tx-recorded"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item">
+                    <dt>Processed By</dt>
+                    <dd id="sg-inv-tx-processed"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item" id="sg-inv-tx-ref-row" hidden>
+                    <dt>Reference / PO #</dt>
+                    <dd id="sg-inv-tx-ref"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item" id="sg-inv-tx-recipient-row" hidden>
+                    <dt>Recipient / Department</dt>
+                    <dd id="sg-inv-tx-recipient"></dd>
+                </div>
+                <div class="sg-recovery-review-summary-item" id="sg-inv-tx-reason-row" hidden>
+                    <dt>Reason</dt>
+                    <dd id="sg-inv-tx-reason"></dd>
+                </div>
+            </dl>
+
+            <div class="sg-recovery-review-block">
+                <h3 class="sg-recovery-review-block-title">Remarks</h3>
+                <p class="sg-recovery-review-notes" id="sg-inv-tx-remarks">—</p>
+            </div>
+
+            <p class="sg-recovery-review-closed-note" id="sg-inv-tx-status-note" hidden></p>
+
+            <footer class="sg-inv-modal-actions">
+                <button class="sg-btn-secondary" type="button" data-inv-modal-close="sg-inv-tx-modal">Close</button>
+            </footer>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/employee-inventory.js" asp-append-version="true"></script>
+}

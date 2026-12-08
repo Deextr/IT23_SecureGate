@@ -1,0 +1,101 @@
+@page
+@using SecureGate1.Models
+@model SecureGate1.Pages.Employee.Incidents.DetailsModel
+@{
+    var inc = Model.Incident!;
+    ViewData["Title"] = $"Incident {inc.IncidentCode}";
+}
+<p class="sg-lede">
+    <span class="sg-badge @IncidentStatuses.BadgeClass(inc.Status)">@IncidentStatuses.Label(inc.Status)</span>
+    · @IncidentCategories.Label(inc.Category) · Submitted @DisplayTime.Local(inc.CreatedAtUtc)
+</p>
+
+@if (!string.IsNullOrWhiteSpace(inc.RequiredEmployeeAction))
+{
+    <div class="sg-banner sg-banner-warning" role="alert">
+        <strong>Required Security Action:</strong> @inc.RequiredEmployeeAction
+    </div>
+}
+
+<div class="sg-grid sg-grid-2">
+    <section class="sg-card">
+        <h2>Incident Summary</h2>
+        <dl class="sg-dash-summary sg-dash-summary--profile">
+            <div><dt>Incident ID</dt><dd><code>@inc.IncidentCode</code></dd></div>
+            <div><dt>Category</dt><dd>@IncidentCategories.Label(inc.Category)</dd></div>
+            <div><dt>Current Status</dt><dd><span class="sg-badge @IncidentStatuses.BadgeClass(inc.Status)">@IncidentStatuses.Label(inc.Status)</span></dd></div>
+            <div><dt>Responsible Role</dt><dd>@inc.ResponsibleRole</dd></div>
+            <div><dt>Assigned Officer</dt><dd>@(inc.AssignedOfficer?.DisplayName ?? "Pending assignment")</dd></div>
+            <div><dt>Date Submitted</dt><dd>@DisplayTime.Local(inc.CreatedAtUtc)</dd></div>
+            <div><dt>Last Updated</dt><dd>@DisplayTime.Local(inc.UpdatedAtUtc)</dd></div>
+            @if (inc.ResolvedAtUtc.HasValue)
+            {
+                <div><dt>Resolved</dt><dd>@DisplayTime.Local(inc.ResolvedAtUtc.Value)</dd></div>
+            }
+        </dl>
+        <h3 style="margin-top: 1rem;">Your Description</h3>
+        <p>@inc.Description</p>
+    </section>
+
+    <section class="sg-card">
+        <h2>Investigation Updates &amp; Resolution</h2>
+        <dl class="sg-dash-summary sg-dash-summary--profile">
+            <div><dt>Assessment</dt><dd>@IncidentAssessments.Label(inc.AssessmentOutcome)</dd></div>
+            <div><dt>Investigation Notes</dt><dd>@(string.IsNullOrWhiteSpace(inc.InvestigationNotes) ? "Pending investigation review." : inc.InvestigationNotes)</dd></div>
+            <div><dt>Resolution Remarks</dt><dd>@(string.IsNullOrWhiteSpace(inc.ResolutionRemarks) ? "Not yet resolved." : inc.ResolutionRemarks)</dd></div>
+            @if (!string.IsNullOrWhiteSpace(inc.AdminActionSummary))
+            {
+                <div><dt>Administrative Action</dt><dd>@inc.AdminActionSummary</dd></div>
+            }
+        </dl>
+
+        @if (inc.RelatedAuditEvent is not null)
+        {
+            <h3 style="margin-top: 1rem;">Linked Login Activity</h3>
+            <dl class="sg-dash-summary sg-dash-summary--profile">
+                <div><dt>Event</dt><dd>@EventTypes.Label(inc.RelatedAuditEvent.EventType) (@inc.RelatedAuditEvent.Outcome)</dd></div>
+                <div><dt>Occurred</dt><dd>@DisplayTime.Local(inc.RelatedAuditEvent.OccurredAtUtc)</dd></div>
+                <div><dt>IP Address</dt><dd><code>@(inc.RelatedAuditEvent.IpAddress ?? "Unknown")</code></dd></div>
+                @if (Model.RelatedDevice is not null)
+                {
+                    <div><dt>Device / Browser</dt><dd>@Model.RelatedDevice.DeviceName · @Model.RelatedDevice.BrowserName</dd></div>
+                }
+            </dl>
+        }
+    </section>
+</div>
+
+<section class="sg-card" style="margin-top: 1rem;">
+    <h2>Incident Status History</h2>
+    <div class="sg-table-wrap">
+        <table class="sg-table sg-accounts-table">
+            <thead>
+                <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var entry in inc.History.OrderByDescending(h => h.OccurredAtUtc))
+            {
+                <tr>
+                    <td class="sg-accounts-date">@DisplayTime.Local(entry.OccurredAtUtc)</td>
+                    <td>@entry.ActionName</td>
+                    <td><span class="sg-badge @IncidentStatuses.BadgeClass(entry.NewStatus)">@IncidentStatuses.Label(entry.NewStatus)</span></td>
+                    <td>@entry.ChangedByRole</td>
+                    <td>@(entry.Notes ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="sg-actions" style="margin-top: 1rem;">
+    <a class="sg-btn-secondary sg-btn--compact" asp-page="Index">Back to My Incident Reports</a>
+    <a class="sg-btn-ghost sg-btn--compact" asp-page="/Employee/Inventory/Index">Back to Dashboard</a>
+</div>
+

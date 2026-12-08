@@ -15,11 +15,13 @@ public class LogoutModel : PageModel
 {
     private readonly SignInManager<ApplicationUser> _signIn;
     private readonly AuditService _audit;
+    private readonly SessionService _sessions;
 
-    public LogoutModel(SignInManager<ApplicationUser> signIn, AuditService audit)
+    public LogoutModel(SignInManager<ApplicationUser> signIn, AuditService audit, SessionService sessions)
     {
         _signIn = signIn;
         _audit = audit;
+        _sessions = sessions;
     }
 
     public IActionResult OnGet() => RedirectToPage("Login");
@@ -27,8 +29,10 @@ public class LogoutModel : PageModel
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var sessionId = User.FindFirstValue(AppClaims.SessionId);
         if (!string.IsNullOrEmpty(userId))
         {
+            await _sessions.RevokeSessionOnLogoutAsync(userId, sessionId, cancellationToken);
             await _audit.WriteAsync(new AuditWrite
             {
                 EventType = EventTypes.Logout,

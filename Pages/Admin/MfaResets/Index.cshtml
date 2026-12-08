@@ -134,7 +134,8 @@
                         status = item.Status,
                         statusLabel = StatusLabel(item.Status),
                         statusBadge = StatusBadgeClass(item.Status),
-                        method = VerificationMethods.DisplayName(item.VerificationMethod),
+                        method = VerificationMethods.DisplayName(item.VerificationMethod)
+                            + (item.RequestType != AssistanceRequestTypes.OfficerRecovery ? $" · {AssistanceRequestTypes.Label(item.RequestType)}" : ""),
                         notes = item.Notes,
                         checklistItems = RecoveryNotesFormatter.ParseChecklistItems(item.Notes),
                         decisionNotes = item.DecisionNotes ?? "",
@@ -161,7 +162,13 @@
                         <td>@roleLabel</td>
                         <td>@item.RequesterDisplayName</td>
                         <td><span class="sg-badge @StatusBadgeClass(item.Status)">@StatusLabel(item.Status)</span></td>
-                        <td>@VerificationMethods.DisplayName(item.VerificationMethod)</td>
+                        <td>
+                            <span class="sg-accounts-name">@VerificationMethods.DisplayName(item.VerificationMethod)</span>
+                            @if (item.RequestType != AssistanceRequestTypes.OfficerRecovery)
+                            {
+                                <span class="sg-accounts-email">@AssistanceRequestTypes.Label(item.RequestType)</span>
+                            }
+                        </td>
                     </tr>
                 }
                 </tbody>

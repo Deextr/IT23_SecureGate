@@ -338,6 +338,43 @@ public sealed class DashboardService
 
         var activity = await SeriesAsync(events.Select(e => e.OccurredAtUtc), range, cancellationToken);
 
+        var nowUtc = _time.GetUtcNow().UtcDateTime;
+        var activeSessionsCount = await _db.UserSessions.AsNoTracking()
+            .CountAsync(s => s.UserId == userId && !s.IsRevoked && s.ExpiresAtUtc > nowUtc, cancellationToken);
+
+        var unreadNotificationsCount = await _db.SecurityNotifications.AsNoTracking()
+            .CountAsync(n => n.UserId == userId && !n.IsRead, cancellationToken);
+
+        var securityNotifications = await _db.SecurityNotifications.AsNoTracking()
+            .Where(n => n.UserId == userId)
+            .OrderBy(n => n.IsRead)
+            .ThenByDescending(n => n.CreatedAtUtc)
+            .Take(6)
+            .ToListAsync(cancellationToken);
+
+        var openIncidentsCount = await _db.SecurityIncidents.AsNoTracking()
+            .CountAsync(i => i.EmployeeId == userId && !IncidentStatuses.TerminalStatuses.Contains(i.Status), cancellationToken);
+
+        var recentIncidents = await _db.SecurityIncidents.AsNoTracking()
+            .Where(i => i.EmployeeId == userId)
+            .OrderByDescending(i => i.UpdatedAtUtc)
+            .Take(6)
+            .ToListAsync(cancellationToken);
+
+        var loginTypes = EventTypes.LoginActivityTypes;
+        var recentLoginsQuery = _db.AuthenticationAuditLogs.AsNoTracking()
+            .Where(e => e.TargetUserId == userId && loginTypes.Contains(e.EventType) && e.OccurredAtUtc >= from && e.OccurredAtUtc < to);
+        var recentLoginAttemptsCount = await recentLoginsQuery.CountAsync(cancellationToken);
+        var recentLogins = await _db.AuthenticationAuditLogs.AsNoTracking()
+            .Where(e => e.TargetUserId == userId && loginTypes.Contains(e.EventType))
+            .OrderByDescending(e => e.OccurredAtUtc)
+            .ThenByDescending(e => e.EventId)
+            .Take(6)
+            .ToListAsync(cancellationToken);
+
+        var unusedRecoveryCodes = await _db.UserRecoveryCodes.AsNoTracking()
+            .CountAsync(c => c.UserId == userId && c.UsedAtUtc == null && c.RevokedAtUtc == null, cancellationToken);
+
         return new EmployeeDashboardDto
         {
             DisplayName = user.DisplayName,
@@ -351,6 +388,11 @@ public sealed class DashboardService
                 a => a.TargetUserId == userId && a.Status != AlertStatuses.Resolved, cancellationToken),
             PendingRequests = await _db.MfaResetRequests.CountAsync(
                 r => r.TargetUserId == userId && r.Status == ResetRequestStatuses.Pending, cancellationToken),
+            ActiveSessionsCount = activeSessionsCount,
+            UnreadNotificationsCount = unreadNotificationsCount,
+            OpenIncidentsCount = openIncidentsCount,
+            RecentLoginAttemptsCount = recentLoginAttemptsCount,
+            UnusedRecoveryCodesCount = unusedRecoveryCodes,
             PersonalActivityTrend = activity,
             RecentActivity = recent.Select(e => new DashboardEventItem
             {
@@ -367,9 +409,50 @@ public sealed class DashboardService
             }).ToList(),
             Requests = requests.Select(r => new DashboardRequestItem
             {
-                Title = "Authenticator recovery",
+                Title = AssistanceRequestTypes.Label(r.RequestType),
                 Status = r.Status,
                 When = DisplayTime.Local(r.CreatedAtUtc)
+            }).ToList(),
+            RecentLoginActivity = recentLogins.Select(e =>
+            {
+                var ua = UserAgentParser.Parse(e.UserAgent);
+                return new LoginActivityItem
+                {
+                    EventId = e.EventId,
+                    OccurredAtUtc = e.OccurredAtUtc,
+                    EventType = e.EventType,
+                    ActionLabel = EventTypes.Label(e.EventType),
+                    Status = e.Outcome == Outcomes.Success ? "Successful" : "Failed",
+                    Outcome = e.Outcome,
+                    Severity = e.Severity,
+                    IpAddress = string.IsNullOrWhiteSpace(e.IpAddress) ? "Unknown IP" : e.IpAddress,
+                    DeviceName = ua.DeviceName,
+                    BrowserName = ua.BrowserName,
+                    Details = e.Details ?? EventTypes.Label(e.EventType)
+                };
+            }).ToList(),
+            RecentIncidents = recentIncidents.Select(i => new EmployeeDashboardIncidentItem
+            {
+                IncidentId = i.IncidentId,
+                IncidentCode = i.IncidentCode,
+                CategoryLabel = IncidentCategories.Label(i.Category),
+                Status = i.Status,
+                StatusLabel = IncidentStatuses.Label(i.Status),
+                StatusBadgeClass = IncidentStatuses.BadgeClass(i.Status),
+                ResponsibleRole = i.ResponsibleRole,
+                LatestUpdate = i.ResolutionRemarks ?? i.InvestigationNotes ?? i.RequiredEmployeeAction,
+                When = DisplayTime.Local(i.UpdatedAtUtc)
+            }).ToList(),
+            SecurityNotifications = securityNotifications.Select(n => new EmployeeDashboardNotificationItem
+            {
+                NotificationId = n.NotificationId,
+                Title = n.Title,
+                Message = n.Message,
+                CategoryLabel = NotificationCategories.Label(n.Category),
+                Severity = n.Severity,
+                IsRead = n.IsRead,
+                When = DisplayTime.Local(n.CreatedAtUtc),
+                LinkUrl = n.LinkUrl
             }).ToList()
         };
     }

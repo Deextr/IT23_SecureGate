@@ -1,4 +1,4 @@
-﻿# Deploy SecureGate to MonsterASP from VS Code (Web Deploy / MSDeploy).
+# Deploy SecureGate to MonsterASP from VS Code (Web Deploy / MSDeploy).
 # Prereq: Web Deploy V3 — https://aka.ms/webdeploydownload
 # MonsterASP: WebDeploy enabled on Websites → Deploy; .NET 10 InProcess on Scripting.
 
@@ -30,8 +30,10 @@ if (-not (Test-Path $msdeploy)) {
 }
 
 Write-Host "Publishing Release build..."
+if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
 dotnet publish $Csproj -c Release -o $OutDir --no-self-contained
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Remove-Item (Join-Path $OutDir "appsettings.Development.json") -ErrorAction SilentlyContinue
 
 Write-Host "Uploading to MonsterASP ($site)..."
 & $msdeploy -verb:sync `

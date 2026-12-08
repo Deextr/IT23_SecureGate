@@ -1,0 +1,379 @@
+@page
+@using System.Globalization
+@using SecureGate1.Models
+@model SecureGate1.Pages.Employee.Inventory.IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var d = Model.Dashboard;
+    var preset = d.Preset;
+    var customOpen = preset == DashboardPresets.Custom;
+}
+
+<div class="sg-inv-page" data-inv-dashboard>
+    <p class="sg-lede sg-inv-dashboard-lede">Monitor appliance inventory levels, review stock movement trends, and stay ahead of low-stock items.</p>
+
+    <div class="sg-dash-toolbar" data-inv-toolbar>
+        <form method="get" class="sg-dash-toolbar-form" data-inv-chart-form>
+            <div class="sg-dash-toolbar-row">
+                <div class="sg-dash-presets" role="group" aria-label="Date range">
+                    <button class="sg-dash-preset@(preset == DashboardPresets.Today ? " is-active" : "")" type="submit" name="preset" value="@DashboardPresets.Today">Today</button>
+                    <button class="sg-dash-preset@(preset == DashboardPresets.Last7Days || string.IsNullOrEmpty(preset) ? " is-active" : "")" type="submit" name="preset" value="@DashboardPresets.Last7Days">Last 7 days</button>
+                    <button class="sg-dash-preset@(preset == DashboardPresets.LastMonth ? " is-active" : "")" type="submit" name="preset" value="@DashboardPresets.LastMonth">Last month</button>
+                    <button class="sg-dash-preset@(preset == DashboardPresets.LastYear ? " is-active" : "")" type="submit" name="preset" value="@DashboardPresets.LastYear">Last year</button>
+                    <button class="sg-dash-preset@(customOpen ? " is-active" : "")" type="button" data-inv-show-custom>Custom range</button>
+                </div>
+                <div class="sg-dash-custom @(customOpen ? "" : "is-collapsed")" data-inv-custom>
+                    <label class="sg-visually-hidden" for="inv-dash-from">From</label>
+                    <input class="sg-input sg-dash-date" type="date" id="inv-dash-from" name="from" value="@d.From" aria-label="From date" />
+                    <span class="sg-dash-date-sep" aria-hidden="true">–</span>
+                    <label class="sg-visually-hidden" for="inv-dash-to">To</label>
+                    <input class="sg-input sg-dash-date" type="date" id="inv-dash-to" name="to" value="@d.To" aria-label="To date" />
+                    <button class="sg-btn sg-btn--compact" type="submit" name="preset" value="@DashboardPresets.Custom">Apply</button>
+                </div>
+            </div>
+            <p class="sg-dash-range-label" data-inv-range-label>@d.RangeLabel</p>
+            <p class="sg-dash-error" data-inv-range-error @(string.IsNullOrEmpty(d.RangeError) ? "hidden" : null)>@d.RangeError</p>
+        </form>
+    </div>
+
+    <p class="sg-empty sg-dash-invalid" data-inv-dashboard-invalid @(string.IsNullOrEmpty(d.RangeError) ? "hidden" : null)>Choose a valid date range to load the dashboard.</p>
+    <div class="sg-dash" data-inv-dashboard-body @(string.IsNullOrEmpty(d.RangeError) ? null : "hidden")>
+        <div class="sg-dash-metrics" aria-label="Inventory summary statistics">
+        <a class="sg-dash-metric sg-inv-metric-link" asp-page="/Employee/Inventory/Products/Index">
+            <h2 class="sg-dash-metric-label">Total Products</h2>
+            <p class="sg-dash-metric-value">@d.TotalProducts.ToString("N0", CultureInfo.InvariantCulture)</p>
+            <p class="sg-dash-metric-caption">
+                @d.ActiveCategoriesWithProducts @(d.ActiveCategoriesWithProducts == 1 ? "category" : "categories")
+                @if (d.ArchivedProducts > 0)
+                {
+                    <span> · @d.ArchivedProducts inactive</span>
+                }
+            </p>
+        </a>
+
+        <a class="sg-dash-metric sg-inv-metric-link" asp-page="/Employee/Inventory/Products/Index" asp-route-sort="stock_desc">
+            <h2 class="sg-dash-metric-label">Total Stock</h2>
+            <p class="sg-dash-metric-value">@d.TotalStock.ToString("N0", CultureInfo.InvariantCulture)</p>
+            <p class="sg-dash-metric-caption">Available units across active products</p>
+        </a>
+
+        <a class="sg-dash-metric sg-inv-metric-link@(d.LowStockCount > 0 ? " sg-inv-metric--warn" : "")"
+           asp-page="/Employee/Inventory/Products/Index"
+           asp-route-stockStatus="@InventoryStockStatuses.LowStock">
+            <h2 class="sg-dash-metric-label">Low Stock Items</h2>
+            <p class="sg-dash-metric-value">@d.LowStockCount.ToString("N0", CultureInfo.InvariantCulture)</p>
+            <p class="sg-dash-metric-caption">At or below minimum stock level</p>
+        </a>
+
+        <a class="sg-dash-metric sg-inv-metric-link@(d.OutOfStockCount > 0 ? " sg-inv-metric--danger" : "")"
+           asp-page="/Employee/Inventory/Products/Index"
+           asp-route-stockStatus="@InventoryStockStatuses.OutOfStock">
+            <h2 class="sg-dash-metric-label">Out of Stock</h2>
+            <p class="sg-dash-metric-value">@d.OutOfStockCount.ToString("N0", CultureInfo.InvariantCulture)</p>
+            <p class="sg-dash-metric-caption">Zero available quantity</p>
+        </a>
+    </div>
+
+        <section class="sg-card sg-dash-hero-chart sg-inv-chart-card" aria-labelledby="sg-inv-trend-heading">
+            <div class="sg-inv-chart-top">
+                <div>
+                    <h2 class="sg-dash-section-title" id="sg-inv-trend-heading">Inventory Activity Trend</h2>
+                    <p class="sg-dash-section-hint">Total Stock In and Stock Out units recorded for the selected range</p>
+                </div>
+                <div class="sg-inv-legend" aria-label="Chart series legend">
+                    <span class="sg-inv-legend-item">
+                        <span class="sg-inv-legend-swatch sg-inv-legend-swatch--in" aria-hidden="true"></span>
+                        <span>Stock In</span>
+                        <strong class="sg-inv-legend-total sg-inv-qty--in" data-inv-total-in>+@d.MovementTrend.TotalStockIn.ToString("N0", CultureInfo.InvariantCulture)</strong>
+                    </span>
+                    <span class="sg-inv-legend-item">
+                        <span class="sg-inv-legend-swatch sg-inv-legend-swatch--out" aria-hidden="true"></span>
+                        <span>Stock Out</span>
+                        <strong class="sg-inv-legend-total sg-inv-qty--out" data-inv-total-out>-@d.MovementTrend.TotalStockOut.ToString("N0", CultureInfo.InvariantCulture)</strong>
+                    </span>
+                </div>
+            </div>
+
+            <div class="sg-dash-chart-frame sg-inv-chart-frame" data-inv-chart-frame>
+                <canvas id="sg-inv-movement-chart" width="960" height="290" aria-label="Stock In and Stock Out quantities over time"></canvas>
+                <div class="sg-inv-chart-empty" id="sg-inv-chart-empty" @(d.MovementTrend.HasData && string.IsNullOrEmpty(d.RangeError) ? "hidden" : null)>
+                    <p class="sg-inv-chart-empty-title">
+                        @(string.IsNullOrEmpty(d.RangeError)
+                            ? "No inventory transactions recorded in this date range."
+                            : "Choose a valid date range to view inventory activity.")
+                    </p>
+                    <p class="sg-inv-chart-empty-sub">
+                        Record incoming or outgoing appliance movements in
+                        <a asp-page="/Employee/Inventory/Transactions">Transaction History</a>
+                        to visualize Stock In and Stock Out trends here.
+                    </p>
+                </div>
+            </div>
+
+            <div class="sg-inv-chart-footer">
+                <span data-inv-axis-note>
+                    X-axis: Transaction Date (@(d.MovementTrend.Grouping == "monthly" ? "Monthly totals" : "Daily totals")) · Y-axis: Quantity (Units)
+                </span>
+                <span data-inv-tx-count-note>
+                    @d.MovementTrend.TransactionsInRange.ToString("N0", CultureInfo.InvariantCulture) transaction(s) in selected range
+                </span>
+            </div>
+        </section>
+
+        <div class="sg-dash-split">
+            <section class="sg-card sg-dash-panel" aria-labelledby="sg-inv-activity-heading">
+                <div class="sg-inv-panel-head">
+                    <div>
+                        <h2 class="sg-dash-section-title" id="sg-inv-activity-heading">In this period</h2>
+                        <p class="sg-dash-section-hint">@d.RangeLabel</p>
+                    </div>
+                    <a class="sg-btn-ghost sg-btn--compact" asp-page="/Employee/Inventory/Transactions">History</a>
+                </div>
+                <dl class="sg-dash-summary">
+                    <div>
+                        <dt>Transactions in range</dt>
+                        <dd>@d.MovementTrend.TransactionsInRange.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    </div>
+                    <div>
+                        <dt>Units received (Stock In)</dt>
+                        <dd class="sg-inv-qty--in">+@d.MovementTrend.TotalStockIn.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    </div>
+                    <div>
+                        <dt>Units released (Stock Out)</dt>
+                        <dd class="sg-inv-qty--out">-@d.MovementTrend.TotalStockOut.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    </div>
+                    <div>
+                        <dt>Products added</dt>
+                        <dd>@d.ProductsAddedInRange.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    </div>
+                    <div>
+                        <dt>Products in healthy stock</dt>
+                        <dd>@d.InStockCount.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    </div>
+                    <div>
+                        <dt>All-time recorded transactions</dt>
+                        <dd>@d.TotalTransactions.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                    </div>
+                    @if (d.ReversalsInRange > 0)
+                    {
+                        <div>
+                            <dt>Correction reversals</dt>
+                            <dd>@d.ReversalsInRange.ToString("N0", CultureInfo.InvariantCulture)</dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+
+        <section class="sg-card sg-dash-panel" aria-labelledby="sg-inv-alerts-heading">
+            <div class="sg-inv-panel-head">
+                <div>
+                    <h2 class="sg-dash-section-title" id="sg-inv-alerts-heading">Low-Stock Inventory Alerts</h2>
+                    <p class="sg-dash-section-hint">Active appliances needing restocking or review</p>
+                </div>
+                @if (d.LowStockCount + d.OutOfStockCount > 0)
+                {
+                    <a class="sg-btn-ghost sg-btn--compact"
+                       asp-page="/Employee/Inventory/Products/Index"
+                       asp-route-stockStatus="@(d.OutOfStockCount > 0 ? InventoryStockStatuses.OutOfStock : InventoryStockStatuses.LowStock)">View alerts</a>
+                }
+            </div>
+            @if (d.LowStockAlerts.Count == 0)
+            {
+                <p class="sg-empty">
+                    @(d.TotalProducts == 0
+                        ? "No products registered yet. Add your first appliance product to begin monitoring stock."
+                        : "All active products are currently above their minimum stock threshold.")
+                </p>
+            }
+            else
+            {
+                <ul class="sg-inv-alert-list">
+                    @foreach (var item in d.LowStockAlerts)
+                    {
+                        <li class="sg-inv-alert-item">
+                            <div class="sg-inv-alert-main">
+                                <a class="sg-inv-alert-title" asp-page="/Employee/Inventory/Products/Details" asp-route-id="@item.ProductId">
+                                    @item.ProductName
+                                </a>
+                                <span class="sg-inv-alert-meta">
+                                    <span class="sg-inv-code">@item.ProductCode</span> · @item.CategoryName · @item.Quantity / min @item.MinimumStockLevel @item.Unit
+                                </span>
+                            </div>
+                            <div class="sg-inv-alert-end">
+                                <span class="sg-badge @item.StockStatusBadgeClass">@item.StockStatusLabel</span>
+                                <a class="sg-btn-secondary sg-btn--compact"
+                                   asp-page="/Employee/Inventory/Transactions"
+                                   asp-route-modal="stock-in"
+                                   asp-route-productId="@item.ProductId">Restock</a>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    </div>
+
+    <section class="sg-accounts-card" aria-labelledby="sg-inv-recent-products-heading">
+        <header class="sg-audit-filter-card-header">
+            <div>
+                <h2 class="sg-audit-filter-card-title" id="sg-inv-recent-products-heading">Recently Added Products</h2>
+                <p class="sg-audit-filter-card-hint">Latest appliance products registered in active inventory</p>
+            </div>
+            <div class="sg-audit-filter-card-actions">
+                <a class="sg-btn-ghost sg-btn--compact" asp-page="/Employee/Inventory/Products/Index">View all products</a>
+            </div>
+        </header>
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Product ID</th>
+                        <th scope="col">Product</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Available Stock</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Date Added</th>
+                        <th scope="col" class="sg-accounts-col-actions">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (d.RecentlyAddedProducts.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="sg-empty">
+                            No appliance products have been registered yet.
+                            <a asp-page="/Employee/Inventory/Products/Index" asp-route-create="open">Add a product</a>.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var product in d.RecentlyAddedProducts)
+                    {
+                        var rowModifier = product.StockStatus == InventoryStockStatuses.OutOfStock
+                            ? "sg-inv-product-row--out"
+                            : product.StockStatus == InventoryStockStatuses.LowStock
+                                ? "sg-inv-product-row--low"
+                                : "";
+                        <tr class="@rowModifier">
+                            <td><span class="sg-inv-code">@product.ProductCode</span></td>
+                            <td>
+                                <a class="sg-inv-row-link" asp-page="/Employee/Inventory/Products/Details" asp-route-id="@product.ProductId">@product.ProductName</a>
+                                <span class="sg-inv-sub">@product.Brand · @product.Model</span>
+                            </td>
+                            <td>@product.CategoryName</td>
+                            <td>
+                                <span class="sg-inv-qty">@product.Quantity.ToString("N0", CultureInfo.InvariantCulture) @product.Unit</span>
+                                <span class="sg-inv-sub">Min: @product.MinimumStockLevel</span>
+                            </td>
+                            <td><span class="sg-badge @product.StockStatusBadgeClass">@product.StockStatusLabel</span></td>
+                            <td class="sg-accounts-date">@DisplayTime.Local(product.CreatedAtUtc)</td>
+                            <td class="sg-accounts-col-actions">
+                                <a class="sg-btn-secondary sg-btn--compact" asp-page="/Employee/Inventory/Products/Details" asp-route-id="@product.ProductId">Details</a>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="sg-accounts-card" aria-labelledby="sg-inv-recent-tx-heading">
+        <header class="sg-audit-filter-card-header">
+            <div>
+                <h2 class="sg-audit-filter-card-title" id="sg-inv-recent-tx-heading">Recent Inventory Transactions</h2>
+                <p class="sg-audit-filter-card-hint">Latest incoming and outgoing movements in selected date range</p>
+            </div>
+            <div class="sg-audit-filter-card-actions">
+                <a class="sg-btn-ghost sg-btn--compact" asp-page="/Employee/Inventory/Transactions">View full history</a>
+            </div>
+        </header>
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Transaction ID</th>
+                        <th scope="col">Product</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Transaction Date</th>
+                        <th scope="col">Processed By</th>
+                        <th scope="col">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (d.RecentTransactions.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="sg-empty">No incoming or outgoing transactions recorded in this date range.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var tx in d.RecentTransactions)
+                    {
+                        var isStockIn = tx.TransactionType == InventoryTransactionTypes.StockIn;
+                        <tr>
+                            <td><span class="sg-inv-code">@tx.TransactionCode</span></td>
+                            <td>
+                                <a class="sg-inv-row-link" asp-page="/Employee/Inventory/Products/Details" asp-route-id="@tx.ProductId">@tx.ProductNameSnapshot</a>
+                                <span class="sg-inv-sub">@tx.ProductCodeSnapshot</span>
+                            </td>
+                            <td>
+                                <span class="sg-inv-badges">
+                                    <span class="sg-badge @tx.TransactionTypeBadgeClass">@tx.TransactionTypeLabel</span>
+                                    @if (tx.IsReversal)
+                                    {
+                                        <span class="sg-badge sg-badge-neutral">Reversal</span>
+                                    }
+                                    else if (tx.IsReversed)
+                                    {
+                                        <span class="sg-badge sg-badge-neutral">Reversed</span>
+                                    }
+                                </span>
+                            </td>
+                            <td>
+                                <span class="sg-inv-qty @(isStockIn ? "sg-inv-qty--in" : "sg-inv-qty--out")">
+                                    @(isStockIn ? "+" : "-")@tx.Quantity.ToString("N0", CultureInfo.InvariantCulture) @tx.UnitSnapshot
+                                </span>
+                                <span class="sg-inv-sub">@tx.QuantityBefore → @tx.QuantityAfter</span>
+                            </td>
+                            <td class="sg-accounts-date">
+                                @tx.TransactionDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
+                                <span class="sg-inv-sub">@DisplayTime.Local(tx.RecordedAtUtc)</span>
+                            </td>
+                            <td>@tx.ProcessedByName</td>
+                            <td class="sg-inv-truncate">
+                                @if (!string.IsNullOrWhiteSpace(tx.RecipientOrDepartment))
+                                {
+                                    @tx.RecipientOrDepartment
+                                }
+                                else if (!string.IsNullOrWhiteSpace(tx.ReferenceNumber))
+                                {
+                                    <span>Ref: @tx.ReferenceNumber</span>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(tx.Remarks))
+                                {
+                                    @tx.Remarks
+                                }
+                                else
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+    </div>
+</div>
+
+<script type="application/json" id="sg-inv-chart-data">@Html.Raw(Model.ChartPayloadJson)</script>
+
+@section Scripts {
+    <script src="~/js/employee-inventory.js" asp-append-version="true"></script>
+}

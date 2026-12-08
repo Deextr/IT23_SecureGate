@@ -37,6 +37,25 @@ public static class EventTypes
     public const string AccessDenied = "AccessDenied";
     public const string IpRateLimited = "IpRateLimited";
     public const string ProfileUpdated = "ProfileUpdated";
+    public const string LoginSucceeded = "LoginSucceeded";
+    public const string NewDeviceLogin = "NewDeviceLogin";
+    public const string SessionRevoked = "SessionRevoked";
+    public const string AllOtherSessionsRevoked = "AllOtherSessionsRevoked";
+    public const string IncidentReported = "IncidentReported";
+    public const string IncidentUpdated = "IncidentUpdated";
+    public const string IncidentEscalated = "IncidentEscalated";
+    public const string IncidentResolved = "IncidentResolved";
+    public const string IncidentClosedFalseAlarm = "IncidentClosedFalseAlarm";
+    public const string UnauthorizedAccessConfirmed = "UnauthorizedAccessConfirmed";
+    public const string AssistanceRequested = "AssistanceRequested";
+    public const string AssistanceUpdated = "AssistanceUpdated";
+    public const string InventoryProductCreated = "InventoryProductCreated";
+    public const string InventoryProductUpdated = "InventoryProductUpdated";
+    public const string InventoryProductArchived = "InventoryProductArchived";
+    public const string InventoryProductRestored = "InventoryProductRestored";
+    public const string InventoryStockIn = "InventoryStockIn";
+    public const string InventoryStockOut = "InventoryStockOut";
+    public const string InventoryTransactionReversed = "InventoryTransactionReversed";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -46,8 +65,19 @@ public static class EventTypes
         MfaResetRequested, MfaResetApproved, MfaResetRejected, Logout, SessionAbsoluteExpired, SessionRejected,
         PasswordChanged, PasswordResetByAdmin, RoleChanged, AccountCreated, AccountDisabled, AccountReactivated,
         SecuritySettingsChanged, ReportExported, InvestigationUpdated, AlertAcknowledged, AlertResolved,
-        AccessDenied, IpRateLimited, ProfileUpdated
+        AccessDenied, IpRateLimited, ProfileUpdated,
+        LoginSucceeded, NewDeviceLogin, SessionRevoked, AllOtherSessionsRevoked,
+        IncidentReported, IncidentUpdated, IncidentEscalated, IncidentResolved, IncidentClosedFalseAlarm,
+        UnauthorizedAccessConfirmed, AssistanceRequested, AssistanceUpdated,
+        InventoryProductCreated, InventoryProductUpdated, InventoryProductArchived, InventoryProductRestored,
+        InventoryStockIn, InventoryStockOut, InventoryTransactionReversed
     };
+
+    public static readonly string[] LoginActivityTypes =
+    [
+        LoginSucceeded, NewDeviceLogin, PasswordFailed, AccountLocked, SignInRejectedLocked, SignInRejectedDisabled,
+        TotpSucceeded, TotpFailed, TotpCooldown, RecoveryCodeSucceeded, RecoveryCodeFailed, RecoveryCooldown
+    ];
 
     public static string Label(string eventType) => eventType switch
     {
@@ -86,6 +116,25 @@ public static class EventTypes
         AccessDenied => "Access denied",
         IpRateLimited => "IP rate limited",
         ProfileUpdated => "Profile updated",
+        LoginSucceeded => "Sign-in succeeded",
+        NewDeviceLogin => "New device sign-in",
+        SessionRevoked => "Session terminated",
+        AllOtherSessionsRevoked => "Other sessions terminated",
+        IncidentReported => "Security incident reported",
+        IncidentUpdated => "Security incident updated",
+        IncidentEscalated => "Security incident escalated",
+        IncidentResolved => "Security incident resolved",
+        IncidentClosedFalseAlarm => "Incident closed (false alarm)",
+        UnauthorizedAccessConfirmed => "Unauthorized access confirmed",
+        AssistanceRequested => "Account assistance requested",
+        AssistanceUpdated => "Account assistance updated",
+        InventoryProductCreated => "Inventory product added",
+        InventoryProductUpdated => "Inventory product updated",
+        InventoryProductArchived => "Inventory product archived",
+        InventoryProductRestored => "Inventory product restored",
+        InventoryStockIn => "Inventory stock in recorded",
+        InventoryStockOut => "Inventory stock out recorded",
+        InventoryTransactionReversed => "Inventory transaction reversed",
         _ => eventType
     };
 }
@@ -98,10 +147,11 @@ public static class AuditModules
     public const string Sessions = "Sessions";
     public const string Security = "Security";
     public const string Monitoring = "Monitoring";
+    public const string Inventory = "Inventory";
 
     public static readonly IReadOnlyList<string> All =
     [
-        Authentication, Mfa, Accounts, Sessions, Security, Monitoring
+        Authentication, Mfa, Accounts, Sessions, Security, Monitoring, Inventory
     ];
 
     private static readonly IReadOnlyDictionary<string, string> ByEvent = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -127,6 +177,10 @@ public static class AuditModules
         [EventTypes.Logout] = Sessions,
         [EventTypes.SessionAbsoluteExpired] = Sessions,
         [EventTypes.SessionRejected] = Sessions,
+        [EventTypes.SessionRevoked] = Sessions,
+        [EventTypes.AllOtherSessionsRevoked] = Sessions,
+        [EventTypes.LoginSucceeded] = Authentication,
+        [EventTypes.NewDeviceLogin] = Authentication,
         [EventTypes.PasswordChanged] = Accounts,
         [EventTypes.PasswordResetByAdmin] = Accounts,
         [EventTypes.RoleChanged] = Accounts,
@@ -134,13 +188,28 @@ public static class AuditModules
         [EventTypes.AccountDisabled] = Accounts,
         [EventTypes.AccountReactivated] = Accounts,
         [EventTypes.ProfileUpdated] = Accounts,
+        [EventTypes.AssistanceRequested] = Accounts,
+        [EventTypes.AssistanceUpdated] = Accounts,
         [EventTypes.SecuritySettingsChanged] = Security,
         [EventTypes.AccessDenied] = Security,
         [EventTypes.IpRateLimited] = Security,
+        [EventTypes.UnauthorizedAccessConfirmed] = Security,
         [EventTypes.ReportExported] = Monitoring,
         [EventTypes.InvestigationUpdated] = Monitoring,
         [EventTypes.AlertAcknowledged] = Monitoring,
         [EventTypes.AlertResolved] = Monitoring,
+        [EventTypes.IncidentReported] = Monitoring,
+        [EventTypes.IncidentUpdated] = Monitoring,
+        [EventTypes.IncidentEscalated] = Monitoring,
+        [EventTypes.IncidentResolved] = Monitoring,
+        [EventTypes.IncidentClosedFalseAlarm] = Monitoring,
+        [EventTypes.InventoryProductCreated] = Inventory,
+        [EventTypes.InventoryProductUpdated] = Inventory,
+        [EventTypes.InventoryProductArchived] = Inventory,
+        [EventTypes.InventoryProductRestored] = Inventory,
+        [EventTypes.InventoryStockIn] = Inventory,
+        [EventTypes.InventoryStockOut] = Inventory,
+        [EventTypes.InventoryTransactionReversed] = Inventory,
     };
 
     public static string GetModule(string eventType) =>

@@ -14,6 +14,8 @@ public class MfaResetService
     private readonly RecoveryCodeService _recovery;
     private readonly AuditService _audit;
     private readonly TimeProvider _time;
+    private readonly NotificationService? _notifications;
+    private readonly SessionService? _sessions;
 
     public MfaResetService(
         ApplicationDbContext db,
@@ -21,7 +23,9 @@ public class MfaResetService
         MfaService mfa,
         RecoveryCodeService recovery,
         AuditService audit,
-        TimeProvider time)
+        TimeProvider time,
+        NotificationService? notifications = null,
+        SessionService? sessions = null)
     {
         _db = db;
         _users = users;
@@ -29,6 +33,8 @@ public class MfaResetService
         _recovery = recovery;
         _audit = audit;
         _time = time;
+        _notifications = notifications;
+        _sessions = sessions;
     }
 
     public async Task<IReadOnlyList<MfaResetEmployeeSearchItem>> SearchEmployeesAsync(
@@ -100,6 +106,7 @@ public class MfaResetService
         {
             TargetUserId = target.Id,
             RequesterUserId = actor.Id,
+            RequestType = AssistanceRequestTypes.OfficerRecovery,
             VerificationMethod = verificationMethod,
             Notes = cleanNotes,
             Status = ResetRequestStatuses.Pending,
@@ -116,6 +123,99 @@ public class MfaResetService
             Details = $"Method={verificationMethod}"
         }, cancellationToken);
         return ServiceResult.Ok("Recovery request submitted. An administrator must approve it before the authenticator is reset.");
+    }
+
+    public async Task<ServiceResult> SubmitEmployeeAssistanceAsync(
+        string employeeId,
+        string requestType,
+        string details,
+        CancellationToken cancellationToken = default)
+    {
+        var employee = await _users.FindByIdAsync(employeeId);
+        if (employee is not { IsActive: true } || !await _users.IsInRoleAsync(employee, Roles.Employee))
+            return ServiceResult.Fail("Only active employees can submit account assistance requests.");
+
+        if (!AssistanceRequestTypes.EmployeeOptions.Contains(requestType))
+            return ServiceResult.Fail("Select a valid assistance request type.");
+
+        var cleanNotes = AuditService.CleanMultiline(details, 2000) ?? "";
+        if (cleanNotes.Length < 10)
+            return ServiceResult.Fail("Provide at least 10 characters describing your issue so an administrator can assist.");
+
+        var hasPending = await _db.MfaResetRequests.AnyAsync(
+            r => r.TargetUserId == employee.Id && r.Status == ResetRequestStatuses.Pending,
+            cancellationToken);
+        if (hasPending)
+            return ServiceResult.Fail("You already have a pending account assistance or recovery request under review.");
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var entity = new MfaResetRequest
+        {
+            TargetUserId = employee.Id,
+            RequesterUserId = employee.Id,
+            RequestType = requestType,
+            VerificationMethod = VerificationMethods.SelfServiceRequest,
+            Notes = cleanNotes,
+            Status = ResetRequestStatuses.Pending,
+            CreatedAtUtc = now
+        };
+        _db.MfaResetRequests.Add(entity);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        await _audit.WriteAsync(new AuditWrite
+        {
+            EventType = EventTypes.AssistanceRequested,
+            Outcome = Outcomes.Success,
+            ActorUserId = employee.Id,
+            TargetUserId = employee.Id,
+            SubjectIdentifier = employee.Email ?? employee.Id,
+            Details = $"RequestType={requestType}; Method={VerificationMethods.SelfServiceRequest}"
+        }, cancellationToken);
+
+        if (_notifications is not null)
+        {
+            await _notifications.NotifyRolesAsync(
+                [Roles.Administrator, Roles.Superadmin],
+                $"Account assistance request from {employee.DisplayName}",
+                $"{AssistanceRequestTypes.Label(requestType)} submitted for administrator review.",
+                NotificationCategories.AssistanceUpdated,
+                Severities.Medium,
+                $"/Admin/MfaResets/Index?request={entity.MfaResetRequestId}",
+                excludeUserId: employee.Id,
+                cancellationToken: cancellationToken);
+        }
+
+        return ServiceResult.Ok("Your account assistance request has been submitted for administrator review.");
+    }
+
+    public async Task<IReadOnlyList<MfaResetListItem>> ListForEmployeeAsync(
+        string employeeId,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await _db.MfaResetRequests.AsNoTracking()
+            .Where(r => r.TargetUserId == employeeId)
+            .OrderByDescending(r => r.CreatedAtUtc)
+            .Take(25)
+            .Select(r => new MfaResetListItem
+            {
+                MfaResetRequestId = r.MfaResetRequestId,
+                CreatedAtUtc = r.CreatedAtUtc,
+                ReviewedAtUtc = r.ReviewedAtUtc,
+                Status = r.Status,
+                RequestType = r.RequestType,
+                VerificationMethod = r.VerificationMethod,
+                Notes = r.Notes,
+                DecisionNotes = r.DecisionNotes,
+                TargetUserId = r.TargetUserId,
+                TargetDisplayName = r.TargetUser.DisplayName,
+                TargetEmail = r.TargetUser.Email,
+                RequesterUserId = r.RequesterUserId,
+                RequesterDisplayName = r.RequesterUser.DisplayName,
+                RequesterEmail = r.RequesterUser.Email
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows;
     }
 
     public async Task<ServiceResult> ApproveAsync(string actorId, long requestId, string? confirmation, string? decisionNotes, CancellationToken cancellationToken = default)
@@ -146,8 +246,44 @@ public class MfaResetService
                 return ServiceResult.Fail("A different active administrator must approve a reset for an administrator account.");
         }
 
+        if (request.RequestType == AssistanceRequestTypes.PasswordReset)
+        {
+            request.Status = ResetRequestStatuses.Approved;
+            request.ReviewerUserId = actor.Id;
+            request.ReviewedAtUtc = _time.GetUtcNow().UtcDateTime;
+            request.DecisionNotes = AuditService.Clean(decisionNotes, 2000) ?? "Approved for password reset assistance. Obtain your temporary password from an administrator through a trusted channel.";
+            await _db.SaveChangesAsync(cancellationToken);
+
+            await _audit.WriteAsync(new AuditWrite
+            {
+                EventType = EventTypes.AssistanceUpdated,
+                Outcome = Outcomes.Success,
+                Severity = Severities.Medium,
+                ActorUserId = actor.Id,
+                TargetUserId = target.Id,
+                SubjectIdentifier = target.Email ?? target.Id,
+                Details = "Password reset assistance request approved."
+            }, cancellationToken);
+
+            if (_notifications is not null)
+            {
+                await _notifications.NotifyUserAsync(
+                    target.Id,
+                    "Account assistance request approved",
+                    $"Your password reset assistance request was approved. {request.DecisionNotes}",
+                    NotificationCategories.AssistanceUpdated,
+                    Severities.Info,
+                    "/Employee/AccountAssistance",
+                    cancellationToken: cancellationToken);
+            }
+
+            return ServiceResult.Ok("Password reset assistance approved. Issue a temporary password in Accounts if needed.");
+        }
+
         await _mfa.ClearBindingAsync(target.Id, cancellationToken);
         await _recovery.RevokeUnusedAsync(target.Id, actor.Id, cancellationToken);
+        if (_sessions is not null)
+            await _sessions.RevokeAllForUserAsync(target.Id, actor.Id, "MFA reset approved by administrator", cancellationToken);
         await _users.UpdateSecurityStampAsync(target);
 
         request.Status = ResetRequestStatuses.Approved;
@@ -165,6 +301,19 @@ public class MfaResetService
             SubjectIdentifier = target.Email ?? target.Id,
             Details = "Authenticator binding and sessions were revoked. Fresh enrollment is required."
         }, cancellationToken);
+
+        if (_notifications is not null)
+        {
+            await _notifications.NotifyUserAsync(
+                target.Id,
+                "Authenticator recovery approved",
+                "An Administrator approved your authenticator recovery request. You will enroll a new authenticator at next sign-in.",
+                NotificationCategories.MfaChanged,
+                Severities.Medium,
+                "/Employee/AccountAssistance",
+                cancellationToken: cancellationToken);
+        }
+
         return ServiceResult.Ok("Authenticator reset. The employee must enroll again at the next sign-in.");
     }
 
@@ -204,6 +353,19 @@ public class MfaResetService
             TargetUserId = request.TargetUserId,
             Details = "Recovery request rejected."
         }, cancellationToken);
+
+        if (_notifications is not null)
+        {
+            await _notifications.NotifyUserAsync(
+                request.TargetUserId,
+                "Account assistance / recovery request declined",
+                $"An Administrator declined your request. Details: {notes}",
+                NotificationCategories.AssistanceUpdated,
+                Severities.Medium,
+                "/Employee/AccountAssistance",
+                cancellationToken: cancellationToken);
+        }
+
         return ServiceResult.Ok("Recovery request rejected.");
     }
 
@@ -237,6 +399,7 @@ public class MfaResetService
                 r.CreatedAtUtc,
                 r.ReviewedAtUtc,
                 r.Status,
+                r.RequestType,
                 r.VerificationMethod,
                 r.Notes,
                 r.DecisionNotes,
@@ -258,6 +421,7 @@ public class MfaResetService
             CreatedAtUtc = r.CreatedAtUtc,
             ReviewedAtUtc = r.ReviewedAtUtc,
             Status = r.Status,
+            RequestType = r.RequestType,
             VerificationMethod = r.VerificationMethod,
             Notes = r.Notes,
             DecisionNotes = r.DecisionNotes,

@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>securegate-dev-7f3a9c2e4b18</UserSecretsId>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;**/AppData/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;**/AppData/**;artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

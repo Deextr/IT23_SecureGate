@@ -1,0 +1,428 @@
+@page
+@using SecureGate1.Models
+@model SecureGate1.Pages.Monitoring.Incidents.DetailsModel
+@{
+    var detail = Model.Detail!;
+    var inc = detail.Incident;
+    var emp = detail.Employee;
+    var isTerminal = IncidentStatuses.TerminalSet.Contains(inc.Status);
+    var isEscalated = inc.Status == IncidentStatuses.Escalated;
+    ViewData["Title"] = $"Incident {inc.IncidentCode}";
+}
+<p class="sg-lede">
+    <span class="sg-badge @IncidentStatuses.BadgeClass(inc.Status)">@IncidentStatuses.Label(inc.Status)</span>
+    · @IncidentCategories.Label(inc.Category) · Reported @DisplayTime.Local(inc.CreatedAtUtc)
+</p>
+
+<div class="sg-grid sg-grid-2">
+    <section class="sg-card">
+        <h2>Employee &amp; Incident Overview</h2>
+        <dl class="sg-dash-summary sg-dash-summary--profile">
+            <div><dt>Incident ID</dt><dd><code>@inc.IncidentCode</code></dd></div>
+            <div><dt>Employee</dt><dd>@emp.DisplayName (@emp.Email)</dd></div>
+            <div><dt>Role</dt><dd>@detail.EmployeeRole</dd></div>
+            <div>
+                <dt>Account Status</dt>
+                <dd>
+                    <span class="sg-badge @(emp.IsActive ? "sg-badge-good" : "sg-badge-bad")">@(emp.IsActive ? "Active" : "Disabled")</span>
+                </dd>
+            </div>
+            <div><dt>MFA Enrollment</dt><dd>@(detail.EmployeeMfaEnrolled ? "Enrolled" : "Not enrolled")</dd></div>
+            <div><dt>Active Sessions</dt><dd>@detail.EmployeeActiveSessions</dd></div>
+            <div><dt>Category</dt><dd>@IncidentCategories.Label(inc.Category)</dd></div>
+            <div><dt>Assessment</dt><dd>@IncidentAssessments.Label(inc.AssessmentOutcome)</dd></div>
+            <div><dt>Responsible Role</dt><dd>@inc.ResponsibleRole</dd></div>
+            <div><dt>Assigned Officer</dt><dd>@(detail.AssignedOfficerName ?? "Unassigned")</dd></div>
+            @if (inc.ActivityOccurredAtUtc.HasValue)
+            {
+                <div><dt>Reported Activity Time</dt><dd>@DisplayTime.Local(inc.ActivityOccurredAtUtc.Value)</dd></div>
+            }
+        </dl>
+
+        <h3 style="margin-top: 1rem;">Employee Explanation</h3>
+        <p>@inc.Description</p>
+    </section>
+
+    <section class="sg-card">
+        <h2>Related Login &amp; Investigation Findings</h2>
+        @if (detail.RelatedAuditEvent is not null)
+        {
+            var ev = detail.RelatedAuditEvent;
+            <dl class="sg-dash-summary sg-dash-summary--profile">
+                <div><dt>Event</dt><dd>@EventTypes.Label(ev.EventType) (@ev.Outcome)</dd></div>
+                <div><dt>Occurred</dt><dd>@DisplayTime.Local(ev.OccurredAtUtc)</dd></div>
+                <div><dt>IP Address</dt><dd><code>@(ev.IpAddress ?? "Unknown")</code></dd></div>
+                @if (detail.RelatedDevice is not null)
+                {
+                    <div><dt>Device / Browser</dt><dd>@detail.RelatedDevice.DeviceName · @detail.RelatedDevice.BrowserName</dd></div>
+                }
+                <div><dt>Details</dt><dd>@(ev.Details ?? "—")</dd></div>
+            </dl>
+        }
+        else
+        {
+            <p class="sg-help">No specific login record was linked by the employee. Review recent login attempts and audit logs below.</p>
+        }
+
+        <dl class="sg-dash-summary sg-dash-summary--profile" style="margin-top: 1rem;">
+            <div><dt>Investigation Notes</dt><dd>@(string.IsNullOrWhiteSpace(inc.InvestigationNotes) ? "None recorded yet." : inc.InvestigationNotes)</dd></div>
+            <div><dt>Required Employee Action</dt><dd>@(string.IsNullOrWhiteSpace(inc.RequiredEmployeeAction) ? "None" : inc.RequiredEmployeeAction)</dd></div>
+            <div><dt>Admin Decision Notes</dt><dd>@(string.IsNullOrWhiteSpace(inc.AdminDecisionNotes) ? "None" : inc.AdminDecisionNotes)</dd></div>
+            <div><dt>Resolution Remarks</dt><dd>@(string.IsNullOrWhiteSpace(inc.ResolutionRemarks) ? "Not resolved." : inc.ResolutionRemarks)</dd></div>
+        </dl>
+    </section>
+</div>
+
+@if (!isTerminal && Model.IsSecurityOfficer && !isEscalated)
+{
+    <section class="sg-card" style="margin-top: 1rem;">
+        <h2>Security Officer Investigation Actions</h2>
+        <p class="sg-help">Review the employee's login history and audit logs below before selecting an action. Confirming unauthorized access immediately revokes all active employee sessions.</p>
+
+        <div class="sg-grid sg-grid-2">
+            @if (inc.Status == IncidentStatuses.PendingInvestigation)
+            {
+                <form method="post" asp-page-handler="StartInvestigation" class="sg-card" style="box-shadow:none;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@inc.IncidentId" />
+                    <h3>1. Start Investigation</h3>
+                    <div class="sg-field">
+                        <label class="sg-label" for="start-notes">Initial investigation notes (optional)</label>
+                        <textarea class="sg-textarea" id="start-notes" name="investigationNotes" rows="3" maxlength="2000" placeholder="Note initial observations or checks to perform."></textarea>
+                    </div>
+                    <button class="sg-btn sg-btn--compact" type="submit" data-submit>Start Investigation</button>
+                </form>
+            }
+
+            <form method="post" asp-page-handler="MarkFalseAlarm" class="sg-card" style="box-shadow:none;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@inc.IncidentId" />
+                <h3>2. Mark as False Alarm</h3>
+                <div class="sg-field">
+                    <label class="sg-label" for="fa-notes">Investigation notes</label>
+                    <textarea class="sg-textarea" id="fa-notes" name="investigationNotes" rows="2" maxlength="2000" required placeholder="Explain why this activity was verified as legitimate."></textarea>
+                </div>
+                <div class="sg-field">
+                    <label class="sg-label" for="fa-remarks">Resolution remarks</label>
+                    <textarea class="sg-textarea" id="fa-remarks" name="resolutionRemarks" rows="2" maxlength="2000" required placeholder="Summary shared with the employee."></textarea>
+                </div>
+                <button class="sg-btn-secondary sg-btn--compact" type="submit" data-submit>Close as False Alarm</button>
+            </form>
+
+            @if (inc.Status is IncidentStatuses.PendingInvestigation or IncidentStatuses.UnderInvestigation)
+            {
+                <form method="post" asp-page-handler="ClassifyActionRequired" class="sg-card" style="box-shadow:none;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@inc.IncidentId" />
+                    <h3>3. Classify as Suspicious / Requires Action</h3>
+                    <div class="sg-field">
+                        <label class="sg-label" for="act-notes">Investigation notes</label>
+                        <textarea class="sg-textarea" id="act-notes" name="investigationNotes" rows="2" maxlength="2000" required placeholder="Document suspicious indicators observed."></textarea>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="act-req">Required employee action</label>
+                        <input class="sg-input" id="act-req" name="requiredEmployeeAction" maxlength="500" required placeholder="e.g., Change your password and terminate unknown sessions." />
+                    </div>
+                    <button class="sg-btn-secondary sg-btn--compact" type="submit" data-submit>Classify &amp; Request Action</button>
+                </form>
+            }
+
+            <form method="post" asp-page-handler="ConfirmUnauthorized" class="sg-card" style="box-shadow:none;" onsubmit="return confirm('Confirm unauthorized access and immediately revoke all active sessions for this employee?');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@inc.IncidentId" />
+                <h3>4. Confirm Unauthorized Access</h3>
+                <p class="sg-help">Automatically revokes all active sessions for this employee and initiates account protection.</p>
+                <div class="sg-field">
+                    <label class="sg-label" for="unauth-notes">Investigation notes</label>
+                    <textarea class="sg-textarea" id="unauth-notes" name="investigationNotes" rows="2" maxlength="2000" required placeholder="Document evidence of unauthorized access."></textarea>
+                </div>
+                <div class="sg-field">
+                    <label class="sg-label" for="unauth-action">Required employee action (optional)</label>
+                    <input class="sg-input" id="unauth-action" name="requiredEmployeeAction" maxlength="500" placeholder="Leave blank for standard post-compromise instructions." />
+                </div>
+                <label class="sg-check" style="margin-bottom: 0.75rem;">
+                    <input type="checkbox" name="escalateImmediately" value="true" checked />
+                    <span>Also escalate immediately to Administrator</span>
+                </label>
+                <button class="sg-btn-danger sg-btn--compact" type="submit" data-submit>Confirm Unauthorized Access</button>
+            </form>
+
+            <form method="post" asp-page-handler="Escalate" class="sg-card" style="box-shadow:none;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@inc.IncidentId" />
+                <h3>5. Escalate to Administrator</h3>
+                <div class="sg-field">
+                    <label class="sg-label" for="esc-notes">Findings for Administrator review</label>
+                    <textarea class="sg-textarea" id="esc-notes" name="investigationNotes" rows="3" maxlength="2000" required placeholder="Summarize investigation findings and why administrative account intervention is required."></textarea>
+                </div>
+                <button class="sg-btn-danger sg-btn--compact" type="submit" data-submit>Escalate to Administrator</button>
+            </form>
+
+            @if (inc.Status is IncidentStatuses.UnderInvestigation or IncidentStatuses.ActionRequired)
+            {
+                <form method="post" asp-page-handler="Resolve" class="sg-card" style="box-shadow:none;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@inc.IncidentId" />
+                    <h3>6. Resolve Incident</h3>
+                    <div class="sg-field">
+                        <label class="sg-label" for="res-notes">Investigation notes (optional)</label>
+                        <textarea class="sg-textarea" id="res-notes" name="investigationNotes" rows="2" maxlength="2000"></textarea>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="res-remarks">Resolution remarks</label>
+                        <textarea class="sg-textarea" id="res-remarks" name="resolutionRemarks" rows="2" maxlength="2000" required placeholder="Document remediation steps completed."></textarea>
+                    </div>
+                    <button class="sg-btn sg-btn--compact" type="submit" data-submit>Resolve Incident</button>
+                </form>
+            }
+        </div>
+    </section>
+}
+
+@if (isEscalated && Model.IsAdministrator)
+{
+    <section class="sg-card" style="margin-top: 1rem;">
+        <h2>Administrator Escalation Actions</h2>
+        <p class="sg-help">Sensitive account actions require recent MFA verification and are permanently recorded in Audit Logs.</p>
+
+        <div class="sg-grid sg-grid-2">
+            @if (emp.IsActive)
+            {
+                <form method="post" asp-page-handler="AdminDisableAccount" class="sg-card" style="box-shadow:none;" onsubmit="return confirm('Temporarily disable this employee account and revoke all active sessions?');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@inc.IncidentId" />
+                    <h3>Temporarily Disable Employee Account</h3>
+                    <div class="sg-field">
+                        <label class="sg-label" for="disable-notes">Decision notes</label>
+                        <textarea class="sg-textarea" id="disable-notes" name="decisionNotes" rows="2" maxlength="2000" required placeholder="Document justification for temporarily disabling the account."></textarea>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="disable-confirm">Type <code>DISABLE</code> to confirm</label>
+                        <input class="sg-input" id="disable-confirm" name="confirmation" autocomplete="off" required placeholder="DISABLE" />
+                    </div>
+                    <button class="sg-btn-danger sg-btn--compact" type="submit" data-submit>Disable Account</button>
+                </form>
+            }
+            else
+            {
+                <form method="post" asp-page-handler="AdminRestoreAccount" class="sg-card" style="box-shadow:none;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@inc.IncidentId" />
+                    <h3>Restore Employee Account</h3>
+                    <div class="sg-field">
+                        <label class="sg-label" for="restore-notes">Verification &amp; decision notes</label>
+                        <textarea class="sg-textarea" id="restore-notes" name="decisionNotes" rows="2" maxlength="2000" required placeholder="Confirm identity verification and reason for restoring access."></textarea>
+                    </div>
+                    <div class="sg-field">
+                        <label class="sg-label" for="restore-confirm">Type <code>REACTIVATE</code> to confirm</label>
+                        <input class="sg-input" id="restore-confirm" name="confirmation" autocomplete="off" required placeholder="REACTIVATE" />
+                    </div>
+                    <button class="sg-btn sg-btn--compact" type="submit" data-submit>Restore Account</button>
+                </form>
+            }
+
+            <form method="post" asp-page-handler="AdminResetPassword" class="sg-card" style="box-shadow:none;" onsubmit="return confirm('Issue a one-time temporary password and revoke active sessions?');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@inc.IncidentId" />
+                <h3>Initiate Password Reset</h3>
+                <p class="sg-help">Generates a one-time temporary password shown once on screen and requires password change at next sign-in.</p>
+                <div class="sg-field">
+                    <label class="sg-label" for="pw-notes">Decision notes</label>
+                    <textarea class="sg-textarea" id="pw-notes" name="decisionNotes" rows="2" maxlength="2000" placeholder="Reason for initiating password reset."></textarea>
+                </div>
+                <div class="sg-actions">
+                    <button class="sg-btn-secondary sg-btn--compact" type="submit" data-submit>Issue Temporary Password</button>
+                    <a class="sg-btn-ghost sg-btn--compact" asp-page="/Admin/MfaResets/Index" asp-route-submit="open">Open MFA Recovery</a>
+                </div>
+            </form>
+
+            <form method="post" asp-page-handler="AdminRecordDecision" class="sg-card" style="box-shadow:none;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@inc.IncidentId" />
+                <h3>Record Administrative Decision</h3>
+                <div class="sg-field">
+                    <label class="sg-label" for="adm-notes">Decision notes</label>
+                    <textarea class="sg-textarea" id="adm-notes" name="decisionNotes" rows="2" maxlength="2000" required placeholder="Document administrative review or instructions."></textarea>
+                </div>
+                <div class="sg-field">
+                    <label class="sg-label" for="adm-action">Required employee action (optional)</label>
+                    <input class="sg-input" id="adm-action" name="requiredEmployeeAction" maxlength="500" />
+                </div>
+                <label class="sg-check" style="margin-bottom: 0.75rem;">
+                    <input type="checkbox" name="markActionRequired" value="true" />
+                    <span>Set status to Action Required</span>
+                </label>
+                <button class="sg-btn-secondary sg-btn--compact" type="submit" data-submit>Save Decision</button>
+            </form>
+
+            <form method="post" asp-page-handler="Resolve" class="sg-card" style="box-shadow:none;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@inc.IncidentId" />
+                <h3>Resolve Escalated Incident</h3>
+                <div class="sg-field">
+                    <label class="sg-label" for="adm-res-remarks">Resolution remarks</label>
+                    <textarea class="sg-textarea" id="adm-res-remarks" name="resolutionRemarks" rows="3" maxlength="2000" required placeholder="Document final remediation and closure summary."></textarea>
+                </div>
+                <button class="sg-btn sg-btn--compact" type="submit" data-submit>Resolve Incident</button>
+            </form>
+        </div>
+    </section>
+}
+else if (isEscalated && !Model.IsAdministrator)
+{
+    <div class="sg-banner sg-banner-warning" style="margin-top: 1rem;" role="status">
+        This incident is currently <strong>Escalated</strong> and awaiting Administrator intervention.
+    </div>
+}
+
+<div class="sg-grid sg-grid-2" style="margin-top: 1rem;">
+    <section class="sg-accounts-card">
+        <div style="padding: 1rem 1rem 0;">
+            <h2 style="margin: 0;">Recent Login Attempts</h2>
+        </div>
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">When</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">IP / Device</th>
+                        <th scope="col">Event</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (detail.RecentLoginAttempts.Count == 0)
+                {
+                    <tr><td colspan="4" class="sg-empty">No recent login attempts.</td></tr>
+                }
+                else
+                {
+                    @foreach (var login in detail.RecentLoginAttempts)
+                    {
+                        <tr>
+                            <td class="sg-accounts-date">@DisplayTime.Local(login.OccurredAtUtc)</td>
+                            <td><span class="sg-badge @(login.Status == "Successful" ? "sg-badge-good" : "sg-badge-bad")">@login.Status</span></td>
+                            <td>
+                                <code>@login.IpAddress</code>
+                                <span class="sg-accounts-email">@login.DeviceName · @login.BrowserName</span>
+                            </td>
+                            <td>@login.ActionLabel</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="sg-accounts-card">
+        <div style="padding: 1rem 1rem 0;">
+            <h2 style="margin: 0;">Related Security Alerts</h2>
+        </div>
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Created</th>
+                        <th scope="col">Severity</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Alert</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (detail.RelatedAlerts.Count == 0)
+                {
+                    <tr><td colspan="4" class="sg-empty">No security alerts found for this employee.</td></tr>
+                }
+                else
+                {
+                    @foreach (var alert in detail.RelatedAlerts)
+                    {
+                        <tr>
+                            <td class="sg-accounts-date">@DisplayTime.Local(alert.CreatedAtUtc)</td>
+                            <td><span class="sg-badge @(alert.Severity is Severities.Critical or Severities.High ? "sg-badge-bad" : "sg-badge-warn")">@alert.Severity</span></td>
+                            <td>@alert.Status</td>
+                            <td>@alert.Title</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<section class="sg-accounts-card" style="margin-top: 1rem;">
+    <div style="padding: 1rem 1rem 0;">
+        <h2 style="margin: 0;">Relevant Audit Logs</h2>
+    </div>
+    <div class="sg-table-wrap">
+        <table class="sg-table sg-accounts-table">
+            <thead>
+                <tr>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Event</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">IP Address</th>
+                    <th scope="col">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (detail.RecentAuditLogs.Count == 0)
+            {
+                <tr><td colspan="5" class="sg-empty">No audit logs found.</td></tr>
+            }
+            else
+            {
+                @foreach (var log in detail.RecentAuditLogs)
+                {
+                    <tr>
+                        <td class="sg-accounts-date">@DisplayTime.Local(log.OccurredAtUtc)</td>
+                        <td><a asp-page="/Monitoring/AuditLogs/Details" asp-route-id="@log.EventId">@EventTypes.Label(log.EventType)</a></td>
+                        <td>@log.Outcome</td>
+                        <td><code>@(log.IpAddress ?? "—")</code></td>
+                        <td>@(log.Details ?? "—")</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="sg-accounts-card" style="margin-top: 1rem;">
+    <div style="padding: 1rem 1rem 0;">
+        <h2 style="margin: 0;">Incident Status History</h2>
+    </div>
+    <div class="sg-table-wrap">
+        <table class="sg-table sg-accounts-table">
+            <thead>
+                <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Changed By</th>
+                    <th scope="col">Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var entry in detail.History)
+            {
+                <tr>
+                    <td class="sg-accounts-date">@DisplayTime.Local(entry.OccurredAtUtc)</td>
+                    <td>@entry.ActionName</td>
+                    <td><span class="sg-badge @IncidentStatuses.BadgeClass(entry.NewStatus)">@IncidentStatuses.Label(entry.NewStatus)</span></td>
+                    <td>@entry.ChangedByUser.DisplayName (@entry.ChangedByRole)</td>
+                    <td>@(entry.Notes ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="sg-actions" style="margin-top: 1rem;">
+    <a class="sg-btn-secondary sg-btn--compact" asp-page="Index">Back to Security Incidents</a>
+    <a class="sg-btn-ghost sg-btn--compact" asp-page="/Monitoring/SecurityOperations/Index">Security Operations</a>
+</div>
+

@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
     const themeKey = "sg-theme";
     const applyTheme = (theme) => {
         if (theme !== "light" && theme !== "dark") theme = "light";
@@ -60,6 +60,100 @@
 
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape") setOpen(false);
+        });
+    });
+
+    document.querySelectorAll("[data-notif-menu]").forEach((menu) => {
+        const toggle = menu.querySelector("[data-notif-toggle]");
+        const panel = menu.querySelector(".sg-notif-dropdown");
+        if (!toggle || !panel) return;
+
+        const setOpen = (open) => {
+            menu.classList.toggle("is-open", open);
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            panel.hidden = !open;
+        };
+
+        toggle.addEventListener("click", (event) => {
+            event.stopPropagation();
+            document.querySelectorAll("[data-profile-menu]").forEach((pm) => {
+                pm.classList.remove("is-open");
+                pm.querySelector("[data-profile-toggle]")?.setAttribute("aria-expanded", "false");
+                const pp = pm.querySelector(".sg-profile-dropdown");
+                if (pp) pp.hidden = true;
+            });
+            setOpen(panel.hidden);
+        });
+
+        toggle.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                setOpen(panel.hidden);
+            }
+        });
+
+        document.addEventListener("click", (event) => {
+            if (!menu.contains(event.target)) setOpen(false);
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") setOpen(false);
+        });
+
+        const syncBadge = (unreadCount) => {
+            const badge = menu.querySelector("[data-notif-badge]");
+            if (badge) {
+                badge.textContent = String(unreadCount);
+                badge.hidden = unreadCount <= 0;
+            }
+            toggle.setAttribute("aria-label", `Security Notifications (${unreadCount} unread)`);
+            const markAllForm = menu.querySelector("[data-notif-mark-all-form]");
+            if (markAllForm && unreadCount <= 0) markAllForm.remove();
+            document.querySelectorAll("[data-kpi='unreadNotificationsCount']").forEach((el) => {
+                el.textContent = String(unreadCount);
+            });
+        };
+
+        menu.querySelectorAll("[data-notif-mark-read-form]").forEach((form) => {
+            form.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                try {
+                    const res = await fetch(form.action, {
+                        method: "POST",
+                        headers: { "X-Requested-With": "fetch" },
+                        body: new FormData(form)
+                    });
+                    if (!res.ok) { form.submit(); return; }
+                    const data = await res.json();
+                    const item = form.closest("[data-notif-item]");
+                    item?.classList.remove("is-unread");
+                    item?.querySelector(".sg-notif-dot")?.remove();
+                    form.remove();
+                    if (typeof data.unreadCount === "number") syncBadge(data.unreadCount);
+                } catch {
+                    form.submit();
+                }
+            });
+        });
+
+        const markAllForm = menu.querySelector("[data-notif-mark-all-form]");
+        markAllForm?.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            try {
+                const res = await fetch(markAllForm.action, {
+                    method: "POST",
+                    headers: { "X-Requested-With": "fetch" },
+                    body: new FormData(markAllForm)
+                });
+                if (!res.ok) { markAllForm.submit(); return; }
+                const data = await res.json();
+                menu.querySelectorAll("[data-notif-item].is-unread").forEach((item) => item.classList.remove("is-unread"));
+                menu.querySelectorAll(".sg-notif-dot, [data-notif-mark-read-form]").forEach((el) => el.remove());
+                if (typeof data.unreadCount === "number") syncBadge(data.unreadCount);
+            } catch {
+                markAllForm.submit();
+            }
         });
     });
 
@@ -214,15 +308,22 @@
         if (event.key === "Escape") setOpen(false);
     });
 
-    const current = location.pathname.replace(/\/$/, "") || "/";
+    const current = (location.pathname.replace(/\/$/, "") || "/").toLowerCase();
+    let bestNavLink = null;
+    let bestNavLength = -1;
     document.querySelectorAll(".sg-nav-link").forEach((link) => {
-        const href = (link.getAttribute("href") || "").split("?")[0].replace(/\/$/, "");
+        const href = (link.getAttribute("href") || "").split("?")[0].replace(/\/$/, "").toLowerCase();
         if (!href) return;
-        if (current === href || (href !== "" && current.startsWith(href))) {
-            link.classList.add("is-active");
-            link.setAttribute("aria-current", "page");
+        const matches = current === href || current.startsWith(href + "/");
+        if (matches && href.length > bestNavLength) {
+            bestNavLink = link;
+            bestNavLength = href.length;
         }
     });
+    if (bestNavLink) {
+        bestNavLink.classList.add("is-active");
+        bestNavLink.setAttribute("aria-current", "page");
+    }
 
     document.querySelectorAll("[data-toggle-password]").forEach((button) => {
         const fieldId = button.getAttribute("data-toggle-password");

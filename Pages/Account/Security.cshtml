@@ -1,34 +1,131 @@
 @page
 @model SecureGate1.Pages.Account.SecurityModel
 @{
-    ViewData["Title"] = "Profile";
+    ViewData["Title"] = "My Account Security";
 }
-<p class="sg-lede">Authenticator: <strong>@(Model.Enrolled ? "Enrolled" : "Not enrolled")</strong>. Unused recovery codes: <strong>@Model.UnusedCodes</strong>.</p>
+<p class="sg-lede">Manage your password, multi-factor authenticator, recovery codes, and account protection settings. Sensitive changes require recent MFA verification.</p>
+
+<div class="sg-dash-metrics" aria-label="Account security summary">
+    <article class="sg-dash-metric">
+        <h2 class="sg-dash-metric-label">MFA Status</h2>
+        <p class="sg-dash-metric-value">@(Model.Enrolled ? "Enrolled" : "Not enrolled")</p>
+        <p class="sg-dash-metric-caption">Last verified: @Model.LastVerifiedDisplay</p>
+    </article>
+    <article class="sg-dash-metric">
+        <h2 class="sg-dash-metric-label">Recovery Codes</h2>
+        <p class="sg-dash-metric-value">@Model.UnusedCodes</p>
+        <p class="sg-dash-metric-caption">Unused one-time backup codes</p>
+    </article>
+    <article class="sg-dash-metric">
+        <h2 class="sg-dash-metric-label">Active Sessions</h2>
+        <p class="sg-dash-metric-value">@Model.ActiveSessionsCount</p>
+        <p class="sg-dash-metric-caption">
+            @if (Model.IsEmployee)
+            {
+                <a asp-page="/Employee/Sessions">Manage active sessions</a>
+            }
+            else
+            {
+                <span>Currently signed-in devices</span>
+            }
+        </p>
+    </article>
+    <article class="sg-dash-metric">
+        <h2 class="sg-dash-metric-label">Account Status</h2>
+        <p class="sg-dash-metric-value">@Model.AccountStatus</p>
+        <p class="sg-dash-metric-caption">@Model.RoleLabel</p>
+    </article>
+</div>
+
 <div class="sg-grid sg-grid-2">
     <section class="sg-card">
-        <h2>Password</h2>
+        <h2>Account Security Information</h2>
+        <dl class="sg-dash-summary sg-dash-summary--profile">
+            <div><dt>Display Name</dt><dd>@Model.DisplayName</dd></div>
+            <div><dt>Email</dt><dd>@Model.AccountEmail</dd></div>
+            <div><dt>Role</dt><dd>@Model.RoleLabel</dd></div>
+            <div><dt>Authenticator Enrolled</dt><dd>@Model.EnrolledAtDisplay</dd></div>
+            <div><dt>Last MFA Verification</dt><dd>@Model.LastVerifiedDisplay</dd></div>
+            <div><dt>Last Sign-In</dt><dd>@Model.LastSignInDisplay</dd></div>
+        </dl>
+    </section>
+
+    <section class="sg-card">
+        <h2>Change Password</h2>
+        <p class="sg-help">Changing your password signs out all other active sessions on your account.</p>
         <form method="post" asp-page-handler="Password">
             <div asp-validation-summary="ModelOnly" class="validation-summary-errors" role="alert"></div>
             <div class="sg-field">
                 <label class="sg-label" asp-for="CurrentPassword">Current password</label>
-                <input class="sg-input" asp-for="CurrentPassword" autocomplete="current-password" />
+                <input class="sg-input" asp-for="CurrentPassword" type="password" autocomplete="current-password" required />
             </div>
             <div class="sg-field">
                 <label class="sg-label" asp-for="NewPassword">New password</label>
-                <input class="sg-input" asp-for="NewPassword" autocomplete="new-password" />
+                <input class="sg-input" asp-for="NewPassword" type="password" autocomplete="new-password" required />
             </div>
             <div class="sg-field">
                 <label class="sg-label" asp-for="ConfirmPassword">Confirm password</label>
-                <input class="sg-input" asp-for="ConfirmPassword" autocomplete="new-password" />
+                <input class="sg-input" asp-for="ConfirmPassword" type="password" autocomplete="new-password" required />
             </div>
-            <button class="sg-btn" type="submit" data-submit>Save password</button>
+            <button class="sg-btn" type="submit" data-submit>Update password</button>
         </form>
     </section>
+
     <section class="sg-card">
-        <h2>Recovery codes</h2>
-        <p class="sg-help">A new set replaces every unused code and is shown once.</p>
-        <form method="post" asp-page-handler="Regenerate">
-            <button class="sg-btn-secondary" type="submit" data-submit>New codes</button>
-        </form>
+        <h2>Authenticator &amp; Recovery Codes</h2>
+        <p class="sg-help">Authenticator secrets and recovery code hashes are never displayed after setup. You may rotate your authenticator or regenerate one-time recovery codes after step-up MFA verification.</p>
+
+        @if (!string.IsNullOrEmpty(Model.AuthenticatorError))
+        {
+            <div class="sg-banner sg-banner-error" role="alert">@Model.AuthenticatorError</div>
+        }
+
+        @if (Model.ShowAuthenticatorSetup)
+        {
+            <div class="sg-stack">
+                <p class="sg-help">Scan this QR code with your authenticator app or enter the manual key, then enter the 6-digit code to replace your authenticator configuration.</p>
+                <img class="sg-qr" src="@Model.QrDataUri" alt="QR code for authenticator setup" />
+                <p class="sg-help">Manual key</p>
+                <p class="sg-secret">@Model.ManualKey</p>
+                <form method="post" asp-page-handler="ConfirmAuthenticatorSetup">
+                    <input type="hidden" asp-for="ProtectedPayload" />
+                    <div class="sg-field">
+                        <label class="sg-label" asp-for="AuthenticatorCode">6-digit authenticator code</label>
+                        <input class="sg-input" asp-for="AuthenticatorCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required />
+                    </div>
+                    <div class="sg-actions">
+                        <button class="sg-btn" type="submit" data-submit>Confirm authenticator</button>
+                        <a class="sg-btn-ghost" asp-page="/Account/Security">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        }
+        else
+        {
+            <div class="sg-actions">
+                <form method="post" asp-page-handler="StartAuthenticatorSetup">
+                    <button class="sg-btn-secondary" type="submit" data-submit>@(Model.Enrolled ? "Re-configure authenticator" : "Set up authenticator")</button>
+                </form>
+                <form method="post" asp-page-handler="Regenerate">
+                    <button class="sg-btn-secondary" type="submit" data-submit @(Model.Enrolled ? "" : "disabled")>Generate new recovery codes</button>
+                </form>
+            </div>
+        }
+    </section>
+
+    <section class="sg-card">
+        <h2>Account Recovery Instructions</h2>
+        <ul class="sg-help-list">
+            <li>Keep your <strong>one-time recovery codes</strong> stored securely offline. Each code works once if your authenticator device is temporarily unavailable.</li>
+            <li>If you lose both your authenticator device and all recovery codes, or experience repeated MFA errors, submit an <strong>Account Assistance</strong> request for Administrator review.</li>
+            <li>Never share your password, authenticator QR code, or recovery codes with anyone—including IT or security staff.</li>
+        </ul>
+        @if (Model.IsEmployee)
+        {
+            <div class="sg-actions">
+                <a class="sg-btn-secondary sg-btn--compact" asp-page="/Employee/AccountAssistance">Request Account Assistance</a>
+                <a class="sg-btn-ghost sg-btn--compact" asp-page="/Employee/ReportIncident">Report Suspicious Activity</a>
+            </div>
+        }
     </section>
 </div>

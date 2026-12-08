@@ -322,6 +322,397 @@ namespace SecureGate1.Data.Migrations
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
+            modelBuilder.Entity("SecureGate1.Models.InventoryCategory", b =>
+                {
+                    b.Property<int>("CategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("CategoryId"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("CategoryId");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.HasIndex("IsActive", "SortOrder", "Name");
+
+                    b.ToTable("InventoryCategories");
+
+                    b.HasData(
+                        new
+                        {
+                            CategoryId = 1,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Window, split-type, inverter, and portable air conditioning units.",
+                            IsActive = true,
+                            Name = "Air Conditioners",
+                            NormalizedName = "AIR CONDITIONERS",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            CategoryId = 2,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Single-door, two-door, inverter refrigerators, and chillers.",
+                            IsActive = true,
+                            Name = "Refrigerators",
+                            NormalizedName = "REFRIGERATORS",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            CategoryId = 3,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Top-load, front-load, twin-tub washers, and dryers.",
+                            IsActive = true,
+                            Name = "Washing Machines",
+                            NormalizedName = "WASHING MACHINES",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            CategoryId = 4,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Stand, desk, wall-mounted, industrial, and ceiling fans.",
+                            IsActive = true,
+                            Name = "Electric Fans",
+                            NormalizedName = "ELECTRIC FANS",
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            CategoryId = 5,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "LED, OLED, smart TVs, and display monitors for office or display use.",
+                            IsActive = true,
+                            Name = "Television Units",
+                            NormalizedName = "TELEVISION UNITS",
+                            SortOrder = 5
+                        },
+                        new
+                        {
+                            CategoryId = 6,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Solo, grill, and convection microwave oven units.",
+                            IsActive = true,
+                            Name = "Microwave Ovens",
+                            NormalizedName = "MICROWAVE OVENS",
+                            SortOrder = 6
+                        },
+                        new
+                        {
+                            CategoryId = 7,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Hot and cold standing or tabletop water dispensers.",
+                            IsActive = true,
+                            Name = "Water Dispensers",
+                            NormalizedName = "WATER DISPENSERS",
+                            SortOrder = 7
+                        },
+                        new
+                        {
+                            CategoryId = 8,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Coffee makers, electric kettles, induction cookers, and similar units.",
+                            IsActive = true,
+                            Name = "Kitchen Appliances",
+                            NormalizedName = "KITCHEN APPLIANCES",
+                            SortOrder = 8
+                        },
+                        new
+                        {
+                            CategoryId = 9,
+                            CreatedAtUtc = new DateTime(2026, 12, 8, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Other company-owned electrical and facility appliances.",
+                            IsActive = true,
+                            Name = "Other Appliances",
+                            NormalizedName = "OTHER APPLIANCES",
+                            SortOrder = 99
+                        });
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.InventoryProduct", b =>
+                {
+                    b.Property<long>("ProductId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ProductId"));
+
+                    b.Property<DateTime?>("ArchivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ArchivedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastUpdatedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("MinimumStockLevel")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("NormalizedSerialNumber")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ProductCode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SerialNumber")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Unit");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ProductId");
+
+                    b.HasIndex("ArchivedByUserId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("LastUpdatedByUserId");
+
+                    b.HasIndex("NormalizedSerialNumber")
+                        .IsUnique()
+                        .HasFilter("[NormalizedSerialNumber] IS NOT NULL");
+
+                    b.HasIndex("ProductCode")
+                        .IsUnique();
+
+                    b.HasIndex("IsArchived", "CategoryId");
+
+                    b.HasIndex("IsArchived", "Quantity", "MinimumStockLevel");
+
+                    b.ToTable("InventoryProducts", t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryProducts_MinStock", "[MinimumStockLevel] >= 0");
+
+                            t.HasCheckConstraint("CK_InventoryProducts_Quantity", "[Quantity] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.InventoryTransaction", b =>
+                {
+                    b.Property<long>("TransactionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("TransactionId"));
+
+                    b.Property<string>("CategoryNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("IsReversal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ProcessedByNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ProcessedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ProductCodeSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProductNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QuantityAfter")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QuantityBefore")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("RecipientOrDepartment")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long?>("ReversedTransactionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasMaxLength(28)
+                        .HasColumnType("nvarchar(28)");
+
+                    b.Property<DateOnly>("TransactionDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("UnitSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProcessedByUserId");
+
+                    b.HasIndex("ReversedTransactionId")
+                        .IsUnique()
+                        .HasFilter("[ReversedTransactionId] IS NOT NULL");
+
+                    b.HasIndex("TransactionCode")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId", "RecordedAtUtc");
+
+                    b.HasIndex("TransactionDate", "RecordedAtUtc");
+
+                    b.HasIndex("TransactionType", "TransactionDate");
+
+                    b.ToTable("InventoryTransactions", t =>
+                        {
+                            t.HasTrigger("TR_InventoryTransactions_AppendOnly");
+
+                            t.HasCheckConstraint("CK_InventoryTransactions_QtyAfter", "[QuantityAfter] >= 0");
+
+                            t.HasCheckConstraint("CK_InventoryTransactions_QtyBefore", "[QuantityBefore] >= 0");
+
+                            t.HasCheckConstraint("CK_InventoryTransactions_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_InventoryTransactions_Reversal", "([IsReversal] = 0 AND [ReversedTransactionId] IS NULL) OR ([IsReversal] = 1 AND [ReversedTransactionId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_InventoryTransactions_StockMath", "([TransactionType] = 'StockIn' AND [QuantityAfter] = [QuantityBefore] + [Quantity]) OR ([TransactionType] = 'StockOut' AND [QuantityAfter] = [QuantityBefore] - [Quantity])");
+
+                            t.HasCheckConstraint("CK_InventoryTransactions_Type", "[TransactionType] IN ('StockIn','StockOut')");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("SecureGate1.Models.InvestigationRecord", b =>
                 {
                     b.Property<long>("InvestigationId")
@@ -390,6 +781,13 @@ namespace SecureGate1.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("RequestType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValue("OfficerRecovery");
+
                     b.Property<string>("RequesterUserId")
                         .IsRequired()
                         .HasMaxLength(450)
@@ -429,7 +827,9 @@ namespace SecureGate1.Data.Migrations
 
                     b.ToTable("MfaResetRequests", t =>
                         {
-                            t.HasCheckConstraint("CK_MfaResetRequests_Method", "[VerificationMethod] IN ('InPerson','OrganizationRecord','ManagerConfirmation')");
+                            t.HasCheckConstraint("CK_MfaResetRequests_Method", "[VerificationMethod] IN ('InPerson','OrganizationRecord','ManagerConfirmation','SelfServiceRequest')");
+
+                            t.HasCheckConstraint("CK_MfaResetRequests_RequestType", "[RequestType] IN ('OfficerRecovery','MfaProblem','LostAuthenticator','AccountRecovery','PasswordReset')");
 
                             t.HasCheckConstraint("CK_MfaResetRequests_Status", "[Status] IN ('Pending','Approved','Rejected')");
                         });
@@ -511,6 +911,239 @@ namespace SecureGate1.Data.Migrations
 
                             t.HasCheckConstraint("CK_SecurityAlerts_Status", "[Status] IN ('Open','Acknowledged','Resolved')");
                         });
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.SecurityIncident", b =>
+                {
+                    b.Property<long>("IncidentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("IncidentId"));
+
+                    b.Property<DateTime?>("ActivityOccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("AdminActionSummary")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("AdminDecisionNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("AssessmentOutcome")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("AssignedOfficerId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("EmployeeId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("EscalatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EscalatedByOfficerId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("IncidentCode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<string>("InvestigationNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("LastUpdatedById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<long?>("LinkedAlertId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RelatedAuditEventId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RequiredEmployeeAction")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ResolutionRemarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResponsibleRole")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("IncidentId");
+
+                    b.HasIndex("AssignedOfficerId");
+
+                    b.HasIndex("IncidentCode")
+                        .IsUnique();
+
+                    b.HasIndex("LinkedAlertId");
+
+                    b.HasIndex("RelatedAuditEventId");
+
+                    b.HasIndex("EmployeeId", "CreatedAtUtc");
+
+                    b.HasIndex("Status", "UpdatedAtUtc");
+
+                    b.ToTable("SecurityIncidents", t =>
+                        {
+                            t.HasCheckConstraint("CK_SecurityIncidents_Assessment", "[AssessmentOutcome] IN ('None','FalseAlarm','SuspiciousRequiresAction','ConfirmedUnauthorizedAccess')");
+
+                            t.HasCheckConstraint("CK_SecurityIncidents_Category", "[Category] IN ('UnrecognizedLogin','UnauthorizedAccountAccess','SuspiciousDevice','SuspiciousLoginLocation','OtherSecurityConcern')");
+
+                            t.HasCheckConstraint("CK_SecurityIncidents_Status", "[Status] IN ('PendingInvestigation','UnderInvestigation','Escalated','ActionRequired','Resolved','ClosedFalseAlarm')");
+                        });
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.SecurityIncidentHistory", b =>
+                {
+                    b.Property<long>("HistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("HistoryId"));
+
+                    b.Property<string>("ActionName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ChangedByRole")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("ChangedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("HistoryId");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("IncidentId", "OccurredAtUtc");
+
+                    b.ToTable("SecurityIncidentHistories");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.SecurityNotification", b =>
+                {
+                    b.Property<long>("NotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("NotificationId"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LinkUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("RelatedAuditEventId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RelatedIncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("NotificationId");
+
+                    b.HasIndex("RelatedIncidentId");
+
+                    b.HasIndex("UserId", "IsRead", "CreatedAtUtc");
+
+                    b.ToTable("SecurityNotifications");
                 });
 
             modelBuilder.Entity("SecureGate1.Models.SecuritySettings", b =>
@@ -682,6 +1315,70 @@ namespace SecureGate1.Data.Migrations
                     b.ToTable("UserRecoveryCodes");
                 });
 
+            modelBuilder.Entity("SecureGate1.Models.UserSession", b =>
+                {
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("BrowserName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
+                    b.Property<bool>("IsRevoked")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("LastActivityAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RevocationReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RevokedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("SessionId");
+
+                    b.HasIndex("UserId", "IsRevoked", "ExpiresAtUtc");
+
+                    b.ToTable("UserSessions");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -746,6 +1443,66 @@ namespace SecureGate1.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("SecureGate1.Models.InventoryProduct", b =>
+                {
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "ArchivedByUser")
+                        .WithMany()
+                        .HasForeignKey("ArchivedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SecureGate1.Models.InventoryCategory", "Category")
+                        .WithMany("Products")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "LastUpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("LastUpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ArchivedByUser");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("LastUpdatedByUser");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.InventoryTransaction", b =>
+                {
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "ProcessedByUser")
+                        .WithMany()
+                        .HasForeignKey("ProcessedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SecureGate1.Models.InventoryProduct", "Product")
+                        .WithMany("Transactions")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SecureGate1.Models.InventoryTransaction", "ReversedTransaction")
+                        .WithOne("ReversalTransaction")
+                        .HasForeignKey("SecureGate1.Models.InventoryTransaction", "ReversedTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ProcessedByUser");
+
+                    b.Navigation("Product");
+
+                    b.Navigation("ReversedTransaction");
+                });
+
             modelBuilder.Entity("SecureGate1.Models.InvestigationRecord", b =>
                 {
                     b.HasOne("SecureGate1.Models.SecurityAlert", "Alert")
@@ -797,6 +1554,75 @@ namespace SecureGate1.Data.Migrations
                     b.Navigation("RelatedEvent");
                 });
 
+            modelBuilder.Entity("SecureGate1.Models.SecurityIncident", b =>
+                {
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "AssignedOfficer")
+                        .WithMany()
+                        .HasForeignKey("AssignedOfficerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SecureGate1.Models.SecurityAlert", "LinkedAlert")
+                        .WithMany()
+                        .HasForeignKey("LinkedAlertId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SecureGate1.Models.AuthenticationAuditLog", "RelatedAuditEvent")
+                        .WithMany()
+                        .HasForeignKey("RelatedAuditEventId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AssignedOfficer");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("LinkedAlert");
+
+                    b.Navigation("RelatedAuditEvent");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.SecurityIncidentHistory", b =>
+                {
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "ChangedByUser")
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SecureGate1.Models.SecurityIncident", "Incident")
+                        .WithMany("History")
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangedByUser");
+
+                    b.Navigation("Incident");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.SecurityNotification", b =>
+                {
+                    b.HasOne("SecureGate1.Models.SecurityIncident", "RelatedIncident")
+                        .WithMany()
+                        .HasForeignKey("RelatedIncidentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RelatedIncident");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SecureGate1.Models.UserMfaSetting", b =>
                 {
                     b.HasOne("SecureGate1.Models.ApplicationUser", "User")
@@ -819,9 +1645,40 @@ namespace SecureGate1.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SecureGate1.Models.UserSession", b =>
+                {
+                    b.HasOne("SecureGate1.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.InventoryCategory", b =>
+                {
+                    b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.InventoryProduct", b =>
+                {
+                    b.Navigation("Transactions");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.InventoryTransaction", b =>
+                {
+                    b.Navigation("ReversalTransaction");
+                });
+
             modelBuilder.Entity("SecureGate1.Models.SecurityAlert", b =>
                 {
                     b.Navigation("Investigation");
+                });
+
+            modelBuilder.Entity("SecureGate1.Models.SecurityIncident", b =>
+                {
+                    b.Navigation("History");
                 });
 #pragma warning restore 612, 618
         }

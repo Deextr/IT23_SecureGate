@@ -50,6 +50,6 @@ public class VerifyMfaModel : PageModel
         }
 
         await _completion.CompleteAsync(user);
-        return RedirectToPage("/Dashboard/Index");
+        return RedirectToPage(await _completion.LandingPageAsync(user));
     }
 }

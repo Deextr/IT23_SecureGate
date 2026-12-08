@@ -9,6 +9,13 @@
 }
 <p class="sg-lede">Review security alerts and manage investigations from one place. Times use your local timezone and 12-hour clock.</p>
 
+<div class="sg-accounts-toolbar" style="margin-bottom: 1rem;">
+    <p class="sg-help" style="margin: 0;">
+        Employee Incident Reports: <strong>@Model.OpenIncidentCount</strong> pending investigation · <strong>@Model.EscalatedIncidentCount</strong> escalated
+    </p>
+    <a class="sg-btn-secondary sg-btn--compact" asp-page="/Monitoring/Incidents/Index">Open Security Incidents</a>
+</div>
+
 <div class="sg-accounts sg-secops sg-audit-logs" data-security-operations>
     <section class="sg-accounts-card sg-audit-filter-card" aria-labelledby="sg-secops-filters-heading">
         <header class="sg-audit-filter-card-header">

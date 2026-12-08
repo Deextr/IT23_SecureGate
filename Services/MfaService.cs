@@ -25,6 +25,7 @@ public class MfaService
     private readonly FailureWindow _window;
     private readonly SettingsService _settings;
     private readonly TimeProvider _time;
+    private readonly NotificationService? _notifications;
     private readonly IDataProtector _secrets;
     private readonly IDataProtector _enrollment;
 
@@ -36,7 +37,8 @@ public class MfaService
         FailureWindow window,
         SettingsService settings,
         TimeProvider time,
-        IDataProtectionProvider dataProtection)
+        IDataProtectionProvider dataProtection,
+        NotificationService? notifications = null)
     {
         _db = db;
         _totp = totp;
@@ -45,6 +47,7 @@ public class MfaService
         _window = window;
         _settings = settings;
         _time = time;
+        _notifications = notifications;
         _secrets = dataProtection.CreateProtector(SecretPurpose);
         _enrollment = dataProtection.CreateProtector(EnrollmentPurpose);
     }
@@ -52,6 +55,19 @@ public class MfaService
     public async Task<bool> IsEnrolledAsync(string userId, CancellationToken cancellationToken = default)
     {
         return await HasUsableAuthenticatorAsync(userId, cancellationToken);
+    }
+
+    public async Task<(bool IsEnrolled, DateTime? EnrolledAtUtc, DateTime? LastVerifiedAtUtc)> GetEnrollmentSummaryAsync(
+        string userId,
+        CancellationToken cancellationToken = default)
+    {
+        var enrolled = await HasUsableAuthenticatorAsync(userId, cancellationToken);
+        if (!enrolled)
+            return (false, null, null);
+
+        var row = await _db.UserMfaSettings.AsNoTracking()
+            .SingleOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        return (true, row?.EnrolledAtUtc, row?.LastVerifiedAtUtc);
     }
 
     public async Task<bool> HasUsableAuthenticatorAsync(string userId, CancellationToken cancellationToken = default)
@@ -136,6 +152,7 @@ public class MfaService
         }
 
         var row = await _db.UserMfaSettings.SingleOrDefaultAsync(s => s.UserId == user.Id, cancellationToken);
+        var wasEnrolled = row is { IsEnabled: true };
         var now = _time.GetUtcNow().UtcDateTime;
         if (row is null)
         {
@@ -156,8 +173,25 @@ public class MfaService
             Outcome = Outcomes.Success,
             ActorUserId = user.Id,
             TargetUserId = user.Id,
-            Details = "Authenticator enrollment was confirmed."
+            Details = wasEnrolled ? "Authenticator configuration was rotated." : "Authenticator enrollment was confirmed."
         }, cancellationToken);
+
+        if (_notifications is not null)
+        {
+            await _notifications.NotifyUserAsync(
+                user.Id,
+                wasEnrolled ? "Authenticator re-configured" : "Authenticator configured",
+                wasEnrolled
+                    ? "Your multi-factor authenticator app was updated with a new secret and recovery codes."
+                    : "Your multi-factor authenticator app was successfully configured.",
+                NotificationCategories.MfaChanged,
+                Severities.Info,
+                "/Dashboard/Index?profile=open",
+                cancellationToken: cancellationToken);
+        }
+
+        if (wasEnrolled)
+            await _recovery.RevokeUnusedAsync(user.Id, user.Id, cancellationToken);
 
         var codes = await _recovery.GenerateAsync(user.Id, user.Id, cancellationToken);
         return (ServiceResult.Ok("Authenticator enrolled."), codes);
@@ -300,7 +334,7 @@ public class MfaService
         var count = await _window.CountSinceAsync(userId, EventTypes.TotpFailed, settings.TotpFailureWindowMinutes, cancellationToken);
         if (count >= settings.TotpFailureLimit)
         {
-            await _audit.WriteAsync(new AuditWrite
+            var cooldownEventId = await _audit.WriteAsync(new AuditWrite
             {
                 EventType = EventTypes.TotpCooldown,
                 Outcome = Outcomes.Denied,
@@ -309,6 +343,19 @@ public class MfaService
                 TargetUserId = userId,
                 Details = "Authenticator attempts reached the cooldown threshold."
             }, cancellationToken);
+
+            if (_notifications is not null)
+            {
+                await _notifications.NotifyUserAsync(
+                    userId,
+                    "Repeated authenticator verification failures",
+                    "Multiple failed MFA code attempts triggered a verification cooldown on your account.",
+                    NotificationCategories.SecurityAlert,
+                    Severities.High,
+                    "/Employee/LoginActivity",
+                    auditEventId: cooldownEventId,
+                    cancellationToken: cancellationToken);
+            }
         }
     }
 }

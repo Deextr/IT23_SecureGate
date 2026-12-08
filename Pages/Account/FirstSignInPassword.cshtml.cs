@@ -18,19 +18,22 @@ public class FirstSignInPasswordModel : PageModel
     private readonly MfaService _mfa;
     private readonly AuditService _audit;
     private readonly SecurityPolicyOptions _policy;
+    private readonly NotificationService _notifications;
 
     public FirstSignInPasswordModel(
         SignInCompletionService completion,
         UserManager<ApplicationUser> users,
         MfaService mfa,
         AuditService audit,
-        IOptions<SecurityPolicyOptions> policy)
+        IOptions<SecurityPolicyOptions> policy,
+        NotificationService notifications)
     {
         _completion = completion;
         _users = users;
         _mfa = mfa;
         _audit = audit;
         _policy = policy.Value;
+        _notifications = notifications;
     }
 
     [BindProperty]
@@ -77,6 +80,14 @@ public class FirstSignInPasswordModel : PageModel
             TargetUserId = user.Id,
             Details = "Temporary password was replaced."
         }, cancellationToken);
+        await _notifications.NotifyUserAsync(
+            user.Id,
+            "Temporary password replaced",
+            "Your first-sign-in temporary password was successfully updated.",
+            NotificationCategories.PasswordChanged,
+            Severities.Info,
+            "/Dashboard/Index?profile=open",
+            cancellationToken: cancellationToken);
 
         var enrolled = await _mfa.IsEnrolledAsync(user.Id, cancellationToken);
         await _completion.IssuePreAuthAsync(user, enrolled ? PreAuthStages.Verify : PreAuthStages.Enroll);

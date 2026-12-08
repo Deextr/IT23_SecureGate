@@ -1,0 +1,82 @@
+@using SecureGate1.Models
+@using SecureGate1.Services
+@model SecureGate1.Models.NotificationMenuModel
+<div class="sg-notif-menu" data-notif-menu>
+    <button
+        class="sg-notif-trigger"
+        type="button"
+        id="sg-notif-trigger"
+        data-notif-toggle
+        aria-haspopup="true"
+        aria-expanded="false"
+        aria-controls="sg-notif-dropdown"
+        aria-label="Security Notifications (@Model.UnreadCount unread)"
+        title="Security Notifications">
+        <vc:sg-icon name="notifications" />
+        <span class="sg-notif-pill" data-notif-badge @(Model.UnreadCount > 0 ? null : "hidden")>@Model.UnreadCount</span>
+    </button>
+
+    <div class="sg-notif-dropdown" id="sg-notif-dropdown" role="region" aria-label="Security Notifications" hidden>
+        <header class="sg-notif-dropdown-header">
+            <span class="sg-notif-dropdown-title">Notifications</span>
+            @if (Model.UnreadCount > 0)
+            {
+                <form method="post" asp-page="/Notifications/Index" asp-page-handler="MarkAllRead" data-notif-mark-all-form>
+                    @Html.AntiForgeryToken()
+                    <button class="sg-btn-ghost sg-notif-mark-all" type="submit">Mark all read</button>
+                </form>
+            }
+        </header>
+
+        <div class="sg-notif-list" data-notif-list>
+            @if (Model.Recent.Count == 0)
+            {
+                <p class="sg-notif-empty">No notifications yet.</p>
+            }
+            else
+            {
+                @foreach (var item in Model.Recent)
+                {
+                    <article class="sg-notif-item@(item.IsRead ? "" : " is-unread")" data-notif-item="@item.NotificationId">
+                        <div class="sg-notif-item-top">
+                            <span class="sg-notif-item-title">
+                                @if (!item.IsRead)
+                                {
+                                    <span class="sg-notif-dot" aria-label="Unread"></span>
+                                }
+                                @item.Title
+                            </span>
+                            <span class="sg-notif-item-when">@DisplayTime.Local(item.CreatedAtUtc)</span>
+                        </div>
+                        <p class="sg-notif-item-msg">@item.Message</p>
+                        <div class="sg-notif-item-actions">
+                            @if (!string.IsNullOrWhiteSpace(item.LinkUrl))
+                            {
+                                <form method="post" asp-page="/Notifications/Index" asp-page-handler="Open" class="sg-notif-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.NotificationId" />
+                                    <input type="hidden" name="linkUrl" value="@item.LinkUrl" />
+                                    <button class="sg-notif-link-btn" type="submit">Open</button>
+                                </form>
+                            }
+                            @if (!item.IsRead)
+                            {
+                                <form method="post" asp-page="/Notifications/Index" asp-page-handler="MarkRead" class="sg-notif-inline-form" data-notif-mark-read-form>
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.NotificationId" />
+                                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                    <button class="sg-notif-link-btn" type="submit">Mark as read</button>
+                                </form>
+                            }
+                        </div>
+                    </article>
+                }
+            }
+        </div>
+
+        <footer class="sg-notif-dropdown-footer">
+            <a class="sg-notif-view-all" asp-page="/Notifications/Index">View all notifications</a>
+        </footer>
+    </div>
+</div>
+

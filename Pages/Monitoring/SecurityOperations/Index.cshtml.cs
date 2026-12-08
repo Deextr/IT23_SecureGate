@@ -13,22 +13,27 @@ public class IndexModel : PageModel
     private readonly MonitoringService _monitoring;
     private readonly AlertService _alerts;
     private readonly AuditService _audit;
+    private readonly IncidentService _incidents;
     private readonly SecurityPolicyOptions _policy;
 
     public IndexModel(
         MonitoringService monitoring,
         AlertService alerts,
         AuditService audit,
+        IncidentService incidents,
         IOptions<SecurityPolicyOptions> policy)
     {
         _monitoring = monitoring;
         _alerts = alerts;
         _audit = audit;
+        _incidents = incidents;
         _policy = policy.Value;
     }
 
     public AlertPage Results { get; private set; } = new();
     public IReadOnlyList<OfficerFilterOption> Officers { get; private set; } = [];
+    public int OpenIncidentCount { get; private set; }
+    public int EscalatedIncidentCount { get; private set; }
 
     [BindProperty(SupportsGet = true)]
     public string? Search { get; set; }
@@ -99,6 +104,10 @@ public class IndexModel : PageModel
 
         PageSize = _policy.PageSize;
         Officers = await _monitoring.GetOfficerFilterOptionsAsync(cancellationToken);
+        var pendingPage = await _incidents.SearchForMonitoringAsync(new IncidentQuery { Status = IncidentStatuses.PendingInvestigation, Page = 1, PageSize = 1 }, cancellationToken);
+        var escalatedPage = await _incidents.SearchForMonitoringAsync(new IncidentQuery { EscalatedOnly = true, Page = 1, PageSize = 1 }, cancellationToken);
+        OpenIncidentCount = pendingPage.Total;
+        EscalatedIncidentCount = escalatedPage.Total;
         HasActiveFilters = HasFilterValues();
         PageNumber = Math.Max(1, PageNumber);
 

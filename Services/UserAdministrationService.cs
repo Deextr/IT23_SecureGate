@@ -14,19 +14,22 @@ public class UserAdministrationService
     private readonly AuditService _audit;
     private readonly SecurityPolicyOptions _policy;
     private readonly TimeProvider _time;
+    private readonly SessionService? _sessions;
 
     public UserAdministrationService(
         UserManager<ApplicationUser> users,
         ApplicationDbContext db,
         AuditService audit,
         Microsoft.Extensions.Options.IOptions<SecurityPolicyOptions> policy,
-        TimeProvider time)
+        TimeProvider time,
+        SessionService? sessions = null)
     {
         _users = users;
         _db = db;
         _audit = audit;
         _policy = policy.Value;
         _time = time;
+        _sessions = sessions;
     }
 
     public async Task<CreateUserResult> CreateAsync(
@@ -131,6 +134,8 @@ public class UserAdministrationService
         var others = (await _users.GetRolesAsync(target)).Where(r => r != newRole).ToList();
         if (others.Count > 0)
             await _users.RemoveFromRolesAsync(target, others);
+        if (_sessions is not null)
+            await _sessions.RevokeAllForUserAsync(target.Id, actorId, "Role changed by administrator", cancellationToken);
         await _users.UpdateSecurityStampAsync(target);
         await _audit.WriteAsync(new AuditWrite
         {
@@ -168,6 +173,8 @@ public class UserAdministrationService
         var updated = await _users.UpdateAsync(target);
         if (!updated.Succeeded)
             return ServiceResult.Fail("The account status could not be saved.");
+        if (!active && _sessions is not null)
+            await _sessions.RevokeAllForUserAsync(target.Id, actorId, "Account disabled by administrator", cancellationToken);
         await _users.UpdateSecurityStampAsync(target);
         await _audit.WriteAsync(new AuditWrite
         {
@@ -208,6 +215,8 @@ public class UserAdministrationService
 
         target.MustChangePassword = true;
         await _users.UpdateAsync(target);
+        if (_sessions is not null)
+            await _sessions.RevokeAllForUserAsync(target.Id, actorId, "Password reset by administrator", cancellationToken);
         await _users.UpdateSecurityStampAsync(target);
         await _audit.WriteAsync(new AuditWrite
         {

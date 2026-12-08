@@ -6,6 +6,7 @@ public sealed class MfaResetListItem
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ReviewedAtUtc { get; init; }
     public string Status { get; init; } = "";
+    public string RequestType { get; init; } = "";
     public string VerificationMethod { get; init; } = "";
     public string Notes { get; init; } = "";
     public string? DecisionNotes { get; init; }

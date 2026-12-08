@@ -119,7 +119,7 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
         if (context.CurrentPrincipal is null || context.NewPrincipal?.Identity is not ClaimsIdentity identity)
             return Task.CompletedTask;
 
-        foreach (var type in new[] { AppClaims.Amr, AppClaims.AuthTime, AppClaims.MfaTime })
+        foreach (var type in new[] { AppClaims.Amr, AppClaims.AuthTime, AppClaims.MfaTime, AppClaims.SessionId })
         {
             var claim = context.CurrentPrincipal.FindFirst(type);
             if (claim is not null && !identity.HasClaim(c => c.Type == type))
@@ -140,6 +140,7 @@ builder.Services.AddAuthorization(options =>
     options.DefaultPolicy = authenticated;
     options.AddPolicy(Policies.AdministratorOnly, p => p.RequireRole(Roles.Superadmin, Roles.Administrator).RequireClaim(AppClaims.Amr, AppClaims.Mfa));
     options.AddPolicy(Policies.MonitoringAccess, p => p.RequireRole(Roles.Superadmin, Roles.Administrator, Roles.SecurityOfficer).RequireClaim(AppClaims.Amr, AppClaims.Mfa));
+    options.AddPolicy(Policies.EmployeeOnly, p => p.RequireRole(Roles.Employee).RequireClaim(AppClaims.Amr, AppClaims.Mfa));
 });
 
 builder.Services.ConfigureApplicationCookie(options =>
@@ -251,6 +252,11 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<AlertService>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<LoginActivityService>();
+builder.Services.AddScoped<IncidentService>();
+builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<FailureWindow>();
 builder.Services.AddScoped<TotpService>();
@@ -270,6 +276,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/");
     options.Conventions.AuthorizeFolder("/Admin", Policies.AdministratorOnly);
     options.Conventions.AuthorizeFolder("/Monitoring", Policies.MonitoringAccess);
+    options.Conventions.AuthorizeFolder("/Employee", Policies.EmployeeOnly);
 });
 
 var app = builder.Build();
@@ -322,12 +329,15 @@ app.MapRazorPages().WithStaticAssets();
 try
 {
     await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    if (db.Database.IsRelational())
+        await db.Database.MigrateAsync();
     await DatabaseSeeder.SeedAsync(scope.ServiceProvider);
 }
 catch (SqlException exception)
 {
     throw new InvalidOperationException(
-        "Could not prepare DB_SecureGate. Confirm SQL Server (SQLEXPRESS) is running and apply migrations with: dotnet ef database update",
+        "Could not prepare the SecureGate database. Confirm SQL Server connectivity and migrations.",
         exception);
 }
 
@@ -390,5 +400,28 @@ static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
             TargetUserId = userId,
             Details = "Session was rejected after a security-stamp check."
         });
+        return;
+    }
+
+    var sessionId = principal?.FindFirst(AppClaims.SessionId)?.Value;
+    if (!string.IsNullOrEmpty(userId) && !string.IsNullOrEmpty(sessionId))
+    {
+        var sessions = context.HttpContext.RequestServices.GetRequiredService<SessionService>();
+        var validSession = await sessions.ValidateAndTouchAsync(userId, sessionId);
+        if (!validSession)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            var audit = context.HttpContext.RequestServices.GetRequiredService<AuditService>();
+            await audit.WriteAsync(new AuditWrite
+            {
+                EventType = EventTypes.SessionRejected,
+                Outcome = Outcomes.Denied,
+                Severity = Severities.High,
+                ActorUserId = userId,
+                TargetUserId = userId,
+                Details = $"Session {sessionId} was rejected because it was revoked or expired."
+            });
+        }
     }
 }

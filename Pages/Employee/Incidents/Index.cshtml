@@ -1,0 +1,183 @@
+@page
+@using System.Globalization
+@using SecureGate1.Models
+@model SecureGate1.Pages.Employee.Incidents.IndexModel
+@{
+    ViewData["Title"] = "My Incident Reports";
+}
+<p class="sg-lede">Track suspicious activity reports you have submitted and review Security Officer or Administrator updates.</p>
+
+<div class="sg-accounts" data-employee-incidents@(Model.OpenReportModal ? " data-open-report-modal" : "")>
+    <div id="sg-incident-live-banner" class="sg-banner sg-banner-success" role="status" hidden></div>
+
+    <div class="sg-accounts-toolbar">
+        <form method="get" class="sg-accounts-filters">
+            <select class="sg-select sg-accounts-filter" name="status" aria-label="Filter by status" onchange="this.form.submit()">
+                <option value="" selected="@(string.IsNullOrEmpty(Model.Status))">All statuses</option>
+                @foreach (var status in IncidentStatuses.All)
+                {
+                    <option value="@status" selected="@(Model.Status == status)">@IncidentStatuses.Label(status)</option>
+                }
+            </select>
+            @if (!string.IsNullOrEmpty(Model.Status))
+            {
+                <a class="sg-btn-ghost sg-btn--compact" asp-page="Index">Clear</a>
+            }
+        </form>
+        <button class="sg-btn sg-accounts-create" type="button" data-incident-report-open>Report Suspicious Activity</button>
+    </div>
+
+    <div class="sg-accounts-card">
+        <div class="sg-table-wrap">
+            <table class="sg-table sg-accounts-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Incident ID</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Submitted</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Responsible Role</th>
+                        <th scope="col">Latest Update</th>
+                        <th scope="col">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="sg-incidents-tbody">
+                @if (Model.Results.Items.Count == 0)
+                {
+                    <tr data-incidents-empty-row>
+                        <td colspan="7" class="sg-empty">
+                            @(string.IsNullOrEmpty(Model.Status)
+                                ? "You have not submitted any security incident reports."
+                                : "No incident reports match the selected status.")
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        var inc = item.Incident;
+                        var latestUpdate = inc.ResolutionRemarks ?? inc.AdminDecisionNotes ?? inc.InvestigationNotes ?? inc.RequiredEmployeeAction ?? "Awaiting initial review.";
+                        <tr>
+                            <td><code>@inc.IncidentCode</code></td>
+                            <td>
+                                <span class="sg-accounts-name">@IncidentCategories.Label(inc.Category)</span>
+                                @if (!string.IsNullOrEmpty(item.RelatedIpAddress))
+                                {
+                                    <span class="sg-accounts-email">IP: @item.RelatedIpAddress</span>
+                                }
+                            </td>
+                            <td class="sg-accounts-date">@DisplayTime.Local(inc.CreatedAtUtc)</td>
+                            <td><span class="sg-badge @IncidentStatuses.BadgeClass(inc.Status)">@IncidentStatuses.Label(inc.Status)</span></td>
+                            <td>@inc.ResponsibleRole</td>
+                            <td>@latestUpdate</td>
+                            <td>
+                                <a class="sg-btn-secondary sg-btn--compact" asp-page="Details" asp-route-id="@inc.IncidentId">View Details</a>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="sg-accounts-footer" id="sg-incidents-footer" @(Model.Results.Total > 0 ? null : "hidden")>
+            <p class="sg-accounts-range" id="sg-incidents-range">
+                Showing @Model.RangeStart–@Model.RangeEnd of @Model.Results.Total results
+            </p>
+            <div class="sg-accounts-pager">
+                <span class="sg-accounts-page-size">Rows per page: @Model.PageSize</span>
+                @if (Model.Results.TotalPages > 1)
+                {
+                    <nav class="sg-accounts-pages" aria-label="Pagination">
+                        @if (Model.PageNumber > 1)
+                        {
+                            <a class="sg-accounts-page-btn" asp-page="Index" asp-route-status="@Model.Status" asp-route-pageNumber="@(Model.PageNumber - 1)" aria-label="Previous page">‹</a>
+                        }
+                        else
+                        {
+                            <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">‹</span>
+                        }
+                        <span class="sg-accounts-page-btn is-current" aria-current="page">@Model.PageNumber</span>
+                        @if (Model.PageNumber < Model.Results.TotalPages)
+                        {
+                            <a class="sg-accounts-page-btn" asp-page="Index" asp-route-status="@Model.Status" asp-route-pageNumber="@(Model.PageNumber + 1)" aria-label="Next page">›</a>
+                        }
+                        else
+                        {
+                            <span class="sg-accounts-page-btn is-disabled" aria-hidden="true">›</span>
+                        }
+                    </nav>
+                }
+            </div>
+        </footer>
+    </div>
+</div>
+
+<dialog class="sg-modal sg-recovery-submit-modal" id="sg-incident-report-modal" aria-labelledby="sg-incident-report-title">
+    <div class="sg-modal-card sg-recovery-submit-modal-card">
+        <header class="sg-modal-header sg-modal-header--settings">
+            <div class="sg-modal-header-copy">
+                <h2 id="sg-incident-report-title">Report Suspicious Activity</h2>
+                <p class="sg-modal-subtitle">A Security Officer will review your report and investigate related login activity.</p>
+            </div>
+            <button class="sg-modal-close" type="button" data-incident-report-close aria-label="Close">
+                <vc:sg-icon name="close" />
+            </button>
+        </header>
+        <div class="sg-modal-scroll sg-recovery-submit-body">
+            <p class="sg-inline-alert sg-inline-alert--error" id="sg-incident-report-error" role="alert" @(string.IsNullOrEmpty(Model.ReportModalError) ? "hidden" : null)>@Model.ReportModalError</p>
+
+            <form method="post" asp-page-handler="Report" class="sg-recovery-submit-form" id="sg-incident-report-form" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="Status" />
+                <input type="hidden" asp-for="PageNumber" />
+
+                <div class="sg-field">
+                    <label class="sg-label" for="ReportCategory">Incident category</label>
+                    <select class="sg-select" id="ReportCategory" name="ReportCategory" required>
+                        @foreach (var category in IncidentCategories.All)
+                        {
+                            <option value="@category" selected="@(Model.ReportCategory == category)">@IncidentCategories.Label(category)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="ReportRelatedAuditEventId">Related login activity (optional)</label>
+                    <select class="sg-select" id="ReportRelatedAuditEventId" name="ReportRelatedAuditEventId">
+                        <option value="" data-occurred-local="">Not linked to a specific login record</option>
+                        @foreach (var login in Model.RecentLogins)
+                        {
+                            var localIso = login.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+                            <option value="@login.EventId" data-occurred-local="@localIso" selected="@(Model.ReportRelatedAuditEventId == login.EventId)">
+                                @DisplayTime.Local(login.OccurredAtUtc) — @login.Status (@login.ActionLabel · @login.IpAddress · @login.DeviceName)
+                            </option>
+                        }
+                    </select>
+                    <p class="sg-help">Linking a login event helps the Security Officer inspect the exact IP, device, and audit trail.</p>
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="ReportActivityOccurredAtLocal">Date and time of the incident (optional)</label>
+                    <input class="sg-input" id="ReportActivityOccurredAtLocal" name="ReportActivityOccurredAtLocal" type="datetime-local" value="@Model.ReportActivityOccurredAtLocal" />
+                </div>
+
+                <div class="sg-field">
+                    <label class="sg-label" for="ReportDescription">Incident description</label>
+                    <textarea class="sg-textarea" id="ReportDescription" name="ReportDescription" rows="4" minlength="10" maxlength="2000" required placeholder="Explain what happened, why it looks suspicious, and whether you still have your authenticator device.">@Model.ReportDescription</textarea>
+                    <p class="sg-help">Minimum 10 characters, up to 2000 characters. Do not include passwords or recovery codes.</p>
+                </div>
+
+                <footer class="sg-recovery-submit-footer">
+                    <button class="sg-btn-secondary" type="button" data-incident-report-close>Cancel</button>
+                    <button class="sg-btn" type="submit" id="sg-incident-report-submit">Submit Report</button>
+                </footer>
+            </form>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/employee-incidents.js" asp-append-version="true"></script>
+}
